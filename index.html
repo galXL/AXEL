@@ -486,6 +486,7 @@ function viewMore() {
   <div class="card menu"><ul class="list">
     ${row('syncset', '☁️', 'Google Sheet sync', settings.url ? (meta.lastSync ? 'Last synced ' + new Date(meta.lastSync).toLocaleString('en-GB') : 'Connected') : 'Not connected — data stays on this device')}
     ${row('inbox', '📥', 'Bank & Amex inbox', inbox().length + ' to categorize')}
+    ${row('importfile', '📄', 'Import Amex file', 'Monthly Excel from the Amex website')}
     ${row('budgets', '🎯', 'Monthly budgets', db.Budgets.length + ' set')}
     ${row('recurring', '🔁', 'Recurring entries', db.Recurring.filter(r => r.active !== false).length + ' active')}
     ${row('rules', '🧠', 'Learned categories', db.Rules.length + ' businesses remembered')}
@@ -618,7 +619,7 @@ function openInbox() {
   const html = () => { const list = inbox(); return head('Bank & Amex inbox') + (list.length
     ? `<p class="hint">Pick a category once per business — Axel remembers it for next time.</p><ul class="list">${list.map(txItem).join('')}</ul>
        <div class="btnrow"><button class="btn" data-act="inboxgo">Start categorizing</button></div>`
-    : `<div class="empty"><b>All done 🎉</b>New transactions from Beinleumi and Amex will appear here.</div>`); };
+    : `<div class="empty"><b>All done 🎉</b>Imported Amex transactions that need a category will appear here.</div>`); };
   openSheet(html(), () => { $('#sheetBody').innerHTML = html(); });
 }
 
@@ -815,6 +816,198 @@ function restore(file) {
   r.readAsText(file);
 }
 
+/* ============================== Card file import (Amex Excel / CSV) ============================== */
+function hash53(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+// --- minimal .xlsx reader (zip + DecompressionStream), no libraries ---
+function unzipEntries(buf) {
+  const dv = new DataView(buf); let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('not a zip');
+  const n = dv.getUint16(eocd + 10, true); let off = dv.getUint32(eocd + 16, true); const files = {};
+  for (let k = 0; k < n && dv.getUint32(off, true) === 0x02014b50; k++) {
+    const method = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true), nl = dv.getUint16(off + 28, true),
+      el = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true), lho = dv.getUint32(off + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, off + 46, nl));
+    const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
+    files[name] = { method, data: new Uint8Array(buf, start, csize) };
+    off += 46 + nl + el + cl;
+  }
+  return files;
+}
+async function inflateEntry(f) {
+  if (!f) return null;
+  if (f.method === 0) return new TextDecoder().decode(f.data);
+  const stream = new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new TextDecoder().decode(await new Response(stream).arrayBuffer());
+}
+async function readXlsx(buf) {
+  const files = unzipEntries(buf), xml = s => new DOMParser().parseFromString(s, 'application/xml');
+  const shared = [];
+  const ss = await inflateEntry(files['xl/sharedStrings.xml']);
+  if (ss) xml(ss).querySelectorAll('si').forEach(si => shared.push([...si.getElementsByTagName('t')].map(t => t.textContent).join('')));
+  const sheetNames = Object.keys(files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))
+    .sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
+  const rows = [];
+  for (const name of sheetNames) {
+    const doc = xml(await inflateEntry(files[name]));
+    doc.querySelectorAll('sheetData > row').forEach(r => {
+      const arr = [];
+      r.querySelectorAll('c').forEach(c => {
+        const ref = c.getAttribute('r') || ''; const letters = ref.replace(/\d+/g, '');
+        const col = letters ? [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1 : arr.length;
+        const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+        let val = '';
+        if (t === 's') val = shared[Number(v && v.textContent)] ?? '';
+        else if (t === 'inlineStr') val = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
+        else if (v) val = (t === 'str' || t === 'b') ? v.textContent : (isNaN(Number(v.textContent)) ? v.textContent : Number(v.textContent));
+        arr[col] = val;
+      });
+      rows.push(arr);
+    });
+    rows.push([]); // sheet boundary
+  }
+  return rows;
+}
+function readCsv(text) {
+  const first = text.split(/\r?\n/).find(l => l.trim()) || '';
+  const delim = [',', ';', '\t'].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === delim) { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += ch;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+function readHtmlTable(text) {
+  const doc = new DOMParser().parseFromString(text, 'text/html');
+  return [...doc.querySelectorAll('tr')].map(tr => [...tr.querySelectorAll('th,td')].map(td => td.textContent.trim()));
+}
+function decodeText(buf) {
+  const utf = new TextDecoder('utf-8').decode(buf);
+  if (!utf.includes('�')) return utf.replace(/^﻿/, '');
+  try { return new TextDecoder('windows-1255').decode(buf); } catch (e) { return utf; }
+}
+async function readCardFile(file) {
+  const buf = await file.arrayBuffer(); const head = new Uint8Array(buf.slice(0, 8));
+  if (head[0] === 0x50 && head[1] === 0x4b) return readXlsx(buf);                       // .xlsx (zip)
+  if (head[0] === 0xd0 && head[1] === 0xcf) throw new Error('OLD_XLS');                // legacy binary .xls
+  const text = decodeText(buf);
+  if (/^\s*</.test(text)) return readHtmlTable(text);                                   // "xls" that is really an HTML table
+  return readCsv(text);
+}
+// --- turn rows into transactions ---
+function detectHeader(texts) {
+  const find = re => texts.findIndex(t => re.test(t));
+  let date = find(/תאריך\s*(ה)?(רכישה|עסקה)|purchase date|transaction date/i);
+  if (date < 0) date = find(/^תאריך|^date/i);
+  const merchant = find(/בית\s*(ה)?עסק|שם\s*(בית\s*)?(ה)?עסק|merchant|description|תיאור/i);
+  const charge = find(/סכום\s*(ה)?חיוב|charge/i), deal = find(/סכום\s*(ה)?(עסקה|קנייה|רכישה|מקורי)|^amount|^סכום$/i);
+  const amount = charge >= 0 ? charge : deal >= 0 ? deal : find(/סכום/);
+  if (date < 0 || merchant < 0 || amount < 0 || new Set([date, merchant, amount]).size < 3) return null;
+  return { date, merchant, amount, deal: deal === amount ? -1 : deal, memo: find(/פירוט|הערות|memo|notes/i), currency: find(/מטבע/) };
+}
+function cellDate(v) {
+  if (typeof v === 'number' && v > 20000 && v < 80000) return isoOf(new Date(Math.round((v - 25569) * 864e5) + new Date().getTimezoneOffset() * 6e4));
+  const s = String(v ?? '').trim();
+  let m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+  if (m) { let y = Number(m[3]); if (y < 100) y += 2000; const mo = Number(m[2]), d = Number(m[1]);
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return y + '-' + pad(mo) + '-' + pad(d); }
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  return null;
+}
+function cellAmount(v) {
+  if (typeof v === 'number') return v;
+  let s = String(v ?? '').trim(); if (!s) return null;
+  const neg = /^-|-$|^\(.*\)$/.test(s.replace(/[₪$€£\s]/g, ''));
+  s = s.replace(/[^\d.,]/g, ''); if (!s) return null;
+  if (s.includes(',') && s.includes('.')) s = s.replace(/,/g, ''); else if (s.includes(',')) s = /,\d{1,2}$/.test(s) ? s.replace(',', '.') : s.replace(/,/g, '');
+  const n = Number(s); return isNaN(n) ? null : (neg ? -n : n);
+}
+function rowsToTx(rows) {
+  const out = []; let map = null;
+  for (const raw of rows) {
+    const cells = Array.from(raw || [], c => c ?? ''); const texts = cells.map(c => String(c).trim());
+    if (!texts.some(Boolean)) continue;
+    const h = detectHeader(texts); if (h) { map = h; continue; }
+    if (!map) continue;
+    const date = cellDate(cells[map.date]); if (!date) continue;
+    const merchant = texts[map.merchant]; if (!merchant || /סה"כ|סה״כ|^total/i.test(merchant)) continue;
+    const cur = map.currency >= 0 ? texts[map.currency] : '';
+    const foreign = !!cur && !/₪|ש"ח|ש״ח|שקל|ils|nis/i.test(cur);
+    let amount = cellAmount(cells[map.amount]);
+    // not yet charged: use the deal amount only when it's in shekels (a foreign amount isn't ₪)
+    if ((amount == null || amount === 0) && map.deal >= 0 && !foreign) amount = cellAmount(cells[map.deal]);
+    if (amount == null || amount === 0) continue;
+    const orig = foreign && map.deal >= 0 ? (texts[map.deal] + ' ' + cur).trim() : (foreign ? cur : '');
+    const memo = [map.memo >= 0 ? texts[map.memo] : '', orig].filter(Boolean).join(' · ');
+    out.push({ date, merchant, amount, memo });
+  }
+  return out;
+}
+let importState = null;
+function openImport() {
+  importState = null;
+  openSheet(`${head('Import Amex file')}
+    <div class="note"><b>Getting the file:</b> on the Amex website (or app) open <b>פירוט עסקאות</b> (transaction details), pick the month, and tap the <b>Excel / ייצוא</b> button. Then choose that file here.</div>
+    <label class="btn" style="display:block;text-align:center">Choose file…<input type="file" id="importFile" accept=".xlsx,.xls,.csv,.html,.htm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
+    <p class="hint">Importing the same month twice is safe — entries already imported are skipped.</p>
+    <div id="importResult"></div>`);
+}
+async function handleImportFile(file) {
+  const box = $('#importResult'); box.innerHTML = '<p class="hint">Reading file…</p>';
+  try {
+    const list = rowsToTx(await readCardFile(file));
+    if (!list.length) { box.innerHTML = `<div class="note" style="color:var(--bad)">Couldn't find transactions in this file. Make sure it's the transactions export (פירוט עסקאות) and not a PDF.</div>`; return; }
+    const seen = {}; const existing = new Set(db.Transactions.map(t => t.id));
+    const items = list.map(t => { const key = t.date + '|' + merchantKey(t.merchant) + '|' + t.amount.toFixed(2); seen[key] = (seen[key] || 0) + 1;
+      return { ...t, id: 'f_' + hash53(key + '#' + seen[key]) }; });
+    const fresh = items.filter(t => !existing.has(t.id));
+    const dates = items.map(t => t.date).sort();
+    importState = { fresh, file: file.name };
+    box.innerHTML = `<div class="card" style="margin:12px 0 0">
+      <div class="row2" style="margin-top:0"><div class="stat"><small>New</small><b>${fresh.length}</b></div><div class="stat"><small>Already in Axel</small><b>${items.length - fresh.length}</b></div></div>
+      <p class="hint">${fmtDate(dates[0])} – ${fmtDate(dates[dates.length - 1])} · new total ${money(sum(fresh.filter(t => t.amount > 0), t => t.amount))}</p>
+      <label class="field"><span>Account</span><select id="importAccount">${accounts().map(a => opt(a, a, 'Amex')).join('')}</select></label>
+      ${fresh.length ? `<ul class="list">${fresh.slice(0, 6).map(t => `<li class="item"><div class="grow"><div class="t1">${esc(t.merchant)}</div><div class="t2">${fmtDate(t.date)}${t.memo ? ' · ' + esc(t.memo) : ''}</div></div>
+        <div class="amt ${t.amount < 0 ? 'income' : ''}">${t.amount < 0 ? '+' : ''}${money2(Math.abs(t.amount))}</div></li>`).join('')}</ul>
+        ${fresh.length > 6 ? `<p class="hint">…and ${fresh.length - 6} more</p>` : ''}
+        <div class="btnrow"><button class="btn" data-act="doimport">Import ${fresh.length} transactions</button></div>`
+        : '<div class="empty"><b>Nothing new</b>Everything in this file is already in Axel.</div>'}</div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="note" style="color:var(--bad)">${e.message === 'OLD_XLS'
+      ? 'This is an old-style .xls file. Open it in Excel and choose <b>Save As → Excel Workbook (.xlsx)</b> or <b>CSV UTF-8</b>, then import that.'
+      : 'Could not read this file (' + esc(e.message) + '). Try exporting it again as Excel or CSV.'}</div>`;
+  }
+}
+function doImport() {
+  if (!importState || !importState.fresh.length) return;
+  const account = ($('#importAccount') || {}).value || 'Amex';
+  const rules = {}; db.Rules.forEach(r => { rules[r.id] = r; });
+  const ops = importState.fresh.map(t => {
+    const row = { id: t.id, date: t.date, type: t.amount < 0 ? 'income' : 'expense', amount: Math.abs(t.amount), category: '',
+      account, note: t.memo || '', source: 'bank:file', merchant: t.merchant, bankCategory: '' };
+    const rule = rules[merchantKey(t.merchant)];
+    if (rule) { if (rule.type) row.type = rule.type; row.category = rule.category || '';
+      const v = rule.vehicleId && vehicleById(rule.vehicleId); if (v) { row.vehicleId = v.id; row.vehicle = v.name; } }
+    return put('Transactions', row);
+  });
+  const auto = ops.filter(o => o.row.category).length;
+  closeSheet(); commit(ops);
+  toast(`Imported ${ops.length}` + (auto ? ` · ${auto} auto-categorized` : ''));
+  if (inbox().length) setTimeout(openInbox, 400);
+}
+
 /* ============================== Events ============================== */
 const ACTIONS = {
   tab: d => { state.tab = d.tab; closeSheet(); window.scrollTo(0, 0); render(); },
@@ -851,6 +1044,8 @@ const ACTIONS = {
   delrule: d => commit([del('Rules', d.id)]),
   syncset: () => openSync(),
   disconnect: () => { if (!confirm('Stop syncing? Data stays on this device and in the Sheet.')) return; settings.url = ''; settings.token = ''; save('axel.settings', settings); closeSheet(); render(); },
+  importfile: () => openImport(),
+  doimport: () => doImport(),
   export: () => openExport(),
   csv: () => exportCSV(),
   backup: () => { const data = {}; TABLES.forEach(t => data[t] = db[t]); shareOrDownload('axel-backup-' + today() + '.json', JSON.stringify(data, null, 1), 'application/json'); },
@@ -870,6 +1065,7 @@ document.addEventListener('submit', e => {
 $('#sheetBody').addEventListener('input', e => { if (draft && e.target.closest('form[data-form="tx"]')) txInput(e); });
 $('#sheetBody').addEventListener('change', e => {
   if (e.target.id === 'restore' && e.target.files[0]) return restore(e.target.files[0]);
+  if (e.target.id === 'importFile' && e.target.files[0]) return handleImportFile(e.target.files[0]);
   if (draft && e.target.closest('form[data-form="tx"]')) txInput(e);
 });
 $('#view').addEventListener('input', e => { if (e.target.id === 'search') { state.q = e.target.value; $('#txList').innerHTML = txListHTML(); } });
