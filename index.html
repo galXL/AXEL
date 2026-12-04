@@ -847,25 +847,29 @@ async function inflateEntry(f) {
   return new TextDecoder().decode(await new Response(stream).arrayBuffer());
 }
 async function readXlsx(buf) {
+  // Namespace-agnostic: some exporters (like Amex/Isracard) write prefixed tags such as <x:row>.
   const files = unzipEntries(buf), xml = s => new DOMParser().parseFromString(s, 'application/xml');
+  const tags = (el, name) => Array.from(el.getElementsByTagNameNS('*', name));
+  const key = n => n.replace(/^\//, '');
+  Object.keys(files).forEach(n => { if (n !== key(n)) files[key(n)] = files[n]; });
   const shared = [];
   const ss = await inflateEntry(files['xl/sharedStrings.xml']);
-  if (ss) xml(ss).querySelectorAll('si').forEach(si => shared.push([...si.getElementsByTagName('t')].map(t => t.textContent).join('')));
-  const sheetNames = Object.keys(files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))
-    .sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
+  if (ss) tags(xml(ss), 'si').forEach(si => shared.push(tags(si, 't').map(t => t.textContent).join('')));
+  const sheetNames = [...new Set(Object.keys(files).map(key))].filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n))
+    .sort((a, b) => (parseInt((a.match(/\d+/) || [0])[0]) - parseInt((b.match(/\d+/) || [0])[0])));
   const rows = [];
   for (const name of sheetNames) {
     const doc = xml(await inflateEntry(files[name]));
-    doc.querySelectorAll('sheetData > row').forEach(r => {
+    tags(doc, 'row').forEach(r => {
       const arr = [];
-      r.querySelectorAll('c').forEach(c => {
+      tags(r, 'c').forEach(c => {
         const ref = c.getAttribute('r') || ''; const letters = ref.replace(/\d+/g, '');
         const col = letters ? [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1 : arr.length;
-        const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+        const t = c.getAttribute('t'), v = tags(c, 'v')[0];
         let val = '';
         if (t === 's') val = shared[Number(v && v.textContent)] ?? '';
-        else if (t === 'inlineStr') val = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
-        else if (v) val = (t === 'str' || t === 'b') ? v.textContent : (isNaN(Number(v.textContent)) ? v.textContent : Number(v.textContent));
+        else if (t === 'inlineStr') val = tags(c, 't').map(x => x.textContent).join('');
+        else if (v) val = (t === 'str' || t === 'b' || t === 'e') ? v.textContent : (isNaN(Number(v.textContent)) ? v.textContent : Number(v.textContent));
         arr[col] = val;
       });
       rows.push(arr);
