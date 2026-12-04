@@ -311,7 +311,7 @@ function categories(kind) {
 function accounts() {
   return [...new Set([...DEFAULT_ACCOUNTS, ...db.Transactions.map(t => t.account), ...db.Recurring.map(r => r.account)].filter(Boolean))];
 }
-function txTitle(t) { return t.note || t.merchant || t.category || (t.type === 'income' ? 'Income' : 'Expense'); }
+function txTitle(t) { return (isBank(t) ? (t.merchant || t.note) : (t.note || t.merchant)) || t.category || (t.type === 'income' ? 'Income' : 'Expense'); }
 function txIcon(t) { return EMOJI[t.category] || (t.vehicleId ? '🚙' : t.type === 'income' ? '💰' : t.type === 'transfer' ? '⇄' : (t.category || '•').slice(0, 1)); }
 
 function maintStatus(m) {
@@ -366,7 +366,7 @@ function monthNav() {
     <b>${monthLabel(state.month)}</b><button class="iconbtn" data-act="month" data-d="1" aria-label="Next month">›</button></div>`;
 }
 function txItem(t) {
-  const sub = [t.category || (isBank(t) && t.type !== 'transfer' ? 'Needs a category' : ''), t.vehicle, t.account].filter(Boolean).join(' · ');
+  const sub = [t.category || (isBank(t) && t.type !== 'transfer' ? 'Needs a category' : ''), t.vehicle, t.account, isBank(t) && t.merchant ? t.note : ''].filter(Boolean).join(' · ');
   const isNew = isBank(t) && !t.category && t.type !== 'transfer';
   return `<li class="item" data-act="edit" data-id="${esc(t.id)}"><div class="ic">${esc(txIcon(t))}</div>
     <div class="grow"><div class="t1">${esc(txTitle(t))}</div><div class="t2">${esc(sub)}</div></div>
