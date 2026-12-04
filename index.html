@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Axel">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Axel</title>
+<style>
+:root{
+  --bg:#f4f5f7; --card:#fff; --text:#16181d; --muted:#6b7280; --line:#e5e7eb;
+  --accent:#0f766e; --accent-soft:#ccfbf1; --in:#15803d; --out:#16181d;
+  --warn:#b45309; --warn-soft:#fef3c7; --bad:#b91c1c; --bad-soft:#fee2e2; --ok-soft:#dcfce7;
+  --radius:16px; --shadow:0 1px 2px rgba(0,0,0,.04),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#0d0f12; --card:#171a1f; --text:#eef0f3; --muted:#9097a3; --line:#262a31;
+    --accent:#2dd4bf; --accent-soft:#123b37; --in:#4ade80; --out:#eef0f3;
+    --warn:#fbbf24; --warn-soft:#3a2d0c; --bad:#f87171; --bad-soft:#3b1515; --ok-soft:#12301d; --shadow:none; }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;
+  padding:calc(env(safe-area-inset-top) + 10px) 18px 10px;background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.top h1{font-size:26px;margin:0;letter-spacing:-.02em}
+.sync{display:flex;align-items:center;gap:6px;border:0;background:var(--card);border-radius:999px;padding:6px 12px;
+  font-size:13px;color:var(--muted);box-shadow:var(--shadow)}
+.dot{width:8px;height:8px;border-radius:50%;background:#9ca3af}
+.dot.ok{background:#22c55e}.dot.pending{background:#f59e0b}.dot.err{background:#ef4444}
+.dot.busy{background:var(--accent);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+main{padding:4px 14px calc(env(safe-area-inset-bottom) + 100px);max-width:720px;margin:0 auto}
+.card{background:var(--card);border-radius:var(--radius);padding:16px;margin:10px 0;box-shadow:var(--shadow)}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px;font-weight:600;
+  display:flex;justify-content:space-between;align-items:center}
+.card h2 button{font-size:13px;text-transform:none;letter-spacing:0;color:var(--accent);background:none;border:0;padding:0;font-weight:600}
+.monthnav{display:flex;align-items:center;justify-content:space-between;margin:2px 0 4px}
+.monthnav b{font-size:17px}
+.iconbtn{border:0;background:var(--card);width:38px;height:38px;border-radius:12px;font-size:20px;box-shadow:var(--shadow)}
+.big{font-size:34px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.stat{background:var(--bg);border-radius:12px;padding:10px 12px}
+.stat small{color:var(--muted);display:block;font-size:12px}
+.stat b{font-size:18px;font-variant-numeric:tabular-nums}
+.pos{color:var(--in)}.neg{color:var(--bad)}.muted{color:var(--muted)}
+.banner{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:var(--radius);
+  padding:14px 16px;margin:10px 0;background:var(--accent-soft);color:var(--text)}
+.banner .n{background:var(--accent);color:#fff;border-radius:999px;min-width:28px;height:28px;display:grid;place-items:center;font-weight:700}
+@media (prefers-color-scheme:dark){.banner .n{color:#062b27}}
+.list{margin:0;padding:0;list-style:none}
+.item{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.item:last-child{border-bottom:0}
+.ic{width:38px;height:38px;border-radius:12px;background:var(--bg);display:grid;place-items:center;font-size:18px;flex:none}
+.grow{flex:1;min-width:0}
+.t1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.t2{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.amt.income{color:var(--in)}.amt.transfer{color:var(--muted);text-decoration:line-through}
+.day{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:14px 4px 0;display:flex;justify-content:space-between}
+.pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}
+.pill.overdue{background:var(--bad-soft);color:var(--bad)}.pill.soon{background:var(--warn-soft);color:var(--warn)}
+.pill.ok{background:var(--ok-soft);color:var(--in)}.pill.new{background:var(--accent-soft);color:var(--accent)}
+.bar{height:8px;background:var(--bg);border-radius:99px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.bar i.soon{background:#f59e0b}.bar i.overdue{background:#ef4444}
+.barrow{margin:10px 0}
+.barrow .lbl{display:flex;justify-content:space-between;font-size:14px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;white-space:nowrap;font-size:14px}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.search{width:100%;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;font-size:16px;margin:6px 0}
+.empty{text-align:center;color:var(--muted);padding:26px 10px}
+.empty b{display:block;color:var(--text);font-size:17px;margin-bottom:4px}
+.btn{border:0;border-radius:12px;padding:12px 16px;font-weight:600;background:var(--accent);color:#fff;width:100%;font-size:16px}
+@media (prefers-color-scheme:dark){.btn{color:#062b27}}
+.btn.ghost{background:var(--bg);color:var(--text)}
+.btn.danger{background:var(--bad-soft);color:var(--bad)}
+.btn.small{width:auto;padding:7px 12px;font-size:14px;border-radius:10px}
+.btnrow{display:flex;gap:10px;margin-top:14px}
+.menu .item{cursor:pointer}
+.kmrow{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.fab{position:fixed;right:20px;bottom:calc(env(safe-area-inset-bottom) + 78px);width:58px;height:58px;border-radius:20px;border:0;
+  background:var(--accent);color:#fff;font-size:30px;box-shadow:0 6px 20px rgba(15,118,110,.35);z-index:6}
+@media (prefers-color-scheme:dark){.fab{color:#062b27}}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);
+  background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);padding:6px 0 calc(env(safe-area-inset-bottom) + 6px)}
+.tabs button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted);padding:4px}
+.tabs button.on{color:var(--accent)}
+.tabs svg{width:24px;height:24px}
+/* bottom sheet */
+.sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet.hidden{display:none}
+.sheet-bg{position:absolute;inset:0;background:rgba(0,0,0,.4)}
+.sheet-panel{position:relative;background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;
+  border-radius:22px 22px 0 0;padding:8px 18px calc(env(safe-area-inset-bottom) + 18px);animation:up .22s ease-out}
+@media (min-width:700px){.sheet{align-items:center}.sheet-panel{border-radius:22px}}
+@keyframes up{from{transform:translateY(30px);opacity:.5}}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 10px}
+.sheet h3{margin:0 0 12px;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+.sheet h3 button{border:0;background:var(--bg);border-radius:10px;width:32px;height:32px;font-size:18px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--bg);border-radius:12px;padding:3px;margin-bottom:12px}
+.seg button{border:0;background:none;border-radius:9px;padding:8px 4px;font-weight:600;font-size:14px;color:var(--muted)}
+.seg button.on{background:var(--card);color:var(--text);box-shadow:var(--shadow)}
+.field{display:block;margin:10px 0}
+.field>span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.field input,.field select,.field textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:12px;
+  padding:11px 12px;font-size:16px;-webkit-appearance:none;appearance:none}
+.field select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px}
+.field input.amount{font-size:30px;font-weight:700;padding:10px 12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2 .field{margin:6px 0}
+.check{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:15px}
+.check input{width:22px;height:22px;accent-color:var(--accent)}
+.note{font-size:13px;color:var(--muted);background:var(--bg);border-radius:12px;padding:10px 12px;margin:10px 0}
+.hint{font-size:13px;color:var(--muted);margin:4px 0}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);background:var(--text);color:var(--bg);
+  padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;max-width:86vw;text-align:center}
+.toast.on{opacity:1}
+code{background:var(--bg);padding:1px 5px;border-radius:6px;font-size:13px;word-break:break-all}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 id="title">Axel</h1>
+  <button class="sync" id="syncBtn" data-act="sync" aria-label="Sync"><span class="dot" id="syncDot"></span><span id="syncTxt">Local</span></button>
+</header>
+<main id="view"></main>
+<button class="fab" id="fab" data-act="add" aria-label="Add">+</button>
+<nav class="tabs" id="tabs">
+  <button data-act="tab" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+  <button data-act="tab" data-tab="money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>Money</button>
+  <button data-act="tab" data-tab="car"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17h5M3 12h18"/></svg>Car</button>
+  <button data-act="tab" data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>More</button>
+</nav>
+<div class="sheet hidden" id="sheet"><div class="sheet-bg" data-act="close"></div><div class="sheet-panel"><div class="grab"></div><div id="sheetBody"></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ============================== Constants ============================== */
+const TABLES = ['Transactions', 'Vehicles', 'Maintenance', 'Rules', 'Recurring', 'Budgets'];
+const NUM_FIELDS = ['amount', 'odometer', 'currentKm', 'everyKm', 'everyMonths', 'lastKm', 'liters', 'day', 'monthly'];
+const EXP = ['Groceries', 'Restaurants & Cafes', 'Housing', 'Bills & Utilities', 'Transport', 'Health', 'Shopping', 'Clothing',
+  'Entertainment', 'Subscriptions', 'Travel', 'Gifts', 'Education', 'Fees & Charges', 'Other'];
+const INC = ['Salary', 'Bonus', 'Refund', 'Investments', 'Gift', 'Other'];
+const CAR = ['Fuel', 'Service', 'Repair', 'Parts', 'Insurance', 'Test & License', 'Parking', 'Tolls', 'Wash', 'Accessories', 'Other'];
+const DEFAULT_ACCOUNTS = ['Beinleumi', 'Amex', 'Cash'];
+const CAR_ALL = 'Car (all)';
+const EXTRA_CATS = {};   // categories created this session, before first use
+const EMOJI = { 'Groceries': '🛒', 'Restaurants & Cafes': '🍽️', 'Housing': '🏠', 'Bills & Utilities': '💡', 'Transport': '🚌',
+  'Health': '💊', 'Shopping': '🛍️', 'Clothing': '👕', 'Entertainment': '🎬', 'Subscriptions': '🔁', 'Travel': '✈️', 'Gifts': '🎁',
+  'Education': '📚', 'Fees & Charges': '🏦', 'Salary': '💼', 'Bonus': '⭐', 'Refund': '↩️', 'Investments': '📈', 'Gift': '🎁',
+  'Fuel': '⛽', 'Service': '🔧', 'Repair': '🛠️', 'Parts': '⚙️', 'Insurance': '🛡️', 'Test & License': '📋', 'Parking': '🅿️',
+  'Tolls': '🛣️', 'Wash': '🧽', 'Accessories': '🔊', 'Card bill': '💳', 'Transfer': '⇄' };
+// Generic service intervals — adjust to the owner's manual.
+const SERVICE_TEMPLATE = [
+  ['Engine oil & filter', 10000, 12], ['Air filter', 20000, 24], ['Cabin filter', 20000, 12], ['Spark plugs', 40000, 48],
+  ['Brake fluid', null, 24], ['Coolant', 40000, 48], ['Brake pads check', 20000, 12], ['Tire rotation', 10000, null],
+  ['Annual test (טסט)', null, 12], ['Insurance renewal', null, 12]];
+const SERVICE_4X4 = [['Gearbox oil', 40000, 48], ['Transfer case oil', 40000, 48], ['Front & rear diff oil', 40000, 48]];
+
+/* ============================== Helpers ============================== */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const pad = n => String(n).padStart(2, '0');
+const isoOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => isoOf(new Date());
+const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d || 1); };
+const addMonths = (ym, n) => { let [y, m] = ym.split('-').map(Number); m += n; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return y + '-' + pad(m); };
+const monthLabel = ym => parseISO(ym + '-01').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+const fmtDate = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+const dayLabel = s => parseISO(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const numOrNull = v => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? null : Number(v);
+const parseNum = v => { let s = String(v ?? '').trim(); if (!s) return null; if (s.includes(',') && !s.includes('.')) s = s.replace(',', '.'); s = s.replace(/[^\d.\-]/g, ''); const n = Number(s); return isNaN(n) ? null : n; };
+const money = (n, dec = 0) => (n < 0 ? '-' : '') + '₪' + Math.abs(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const money2 = n => money(n, Math.round(n) === Number(n) ? 0 : 2);
+const km = n => n == null ? '—' : Math.round(n).toLocaleString('en-US') + ' km';
+const sum = (arr, f = x => x) => arr.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+// Must match merchantKey_() in Code.gs
+const merchantKey = s => String(s || '').toLowerCase().replace(/[^a-zא-ת]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+function load(key, def) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
+function save(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { toast('Could not save on this device'); } }
+
+let toastTimer;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2400); }
+
+/* ============================== Store ============================== */
+let db = load('axel.db', {});
+TABLES.forEach(t => { db[t] = Array.isArray(db[t]) ? db[t] : []; });
+let queue = load('axel.queue', []);
+let settings = Object.assign({ url: '', token: '', lastAccount: 'Cash' }, load('axel.settings', {}));
+let meta = Object.assign({ lastSync: null, lastError: null }, load('axel.meta', {}));
+const state = { tab: 'home', month: today().slice(0, 7), type: 'all', account: '', q: '', vehicle: null };
+
+function normalize(table, r) {
+  const o = { ...r };
+  o.id = String(o.id);
+  NUM_FIELDS.forEach(f => { if (f in o) o[f] = numOrNull(o[f]); });
+  ['fullTank', 'active'].forEach(f => { if (f in o && o[f] !== null) o[f] = o[f] === true || o[f] === 'true' || o[f] === 'TRUE'; });
+  if (o.lastMonth) o.lastMonth = String(o.lastMonth).slice(0, 7);
+  Object.keys(o).forEach(k => { if (o[k] === '') o[k] = null; });
+  return o;
+}
+function persist() { save('axel.db', db); save('axel.queue', queue); save('axel.meta', meta); }
+function applyLocal(op) {
+  const arr = db[op.table];
+  const i = arr.findIndex(r => r.id === (op.op === 'delete' ? op.id : op.row.id));
+  if (op.op === 'delete') { if (i >= 0) arr.splice(i, 1); }
+  else if (i >= 0) arr[i] = op.row; else arr.push(op.row);
+}
+const put = (table, row) => ({ op: 'upsert', table, row });
+const del = (table, id) => ({ op: 'delete', table, id });
+function commit(ops, opts = {}) {
+  const now = new Date().toISOString();
+  ops.forEach(op => {
+    if (op.op === 'upsert') {
+      const clean = { ...op.row, updatedAt: now };
+      Object.keys(clean).forEach(k => { if (k.startsWith('_')) delete clean[k]; });
+      op.row = normalize(op.table, clean);
+    }
+    applyLocal(op); queue.push(op);
+  });
+  persist();
+  if (!opts.silent) render();
+  scheduleSync();
+}
+
+/* ============================== Sync ============================== */
+let syncing = false, syncTimer = null;
+function scheduleSync(ms = 1200) { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(false), ms); }
+async function sync(manual) {
+  if (!settings.url || !settings.token) { if (manual) { toast('Connect your Google Sheet first'); openSync(); } updateSyncUI(); return; }
+  if (syncing) { scheduleSync(1500); return; }
+  syncing = true; updateSyncUI();
+  const ops = queue.slice();
+  try {
+    const res = await fetch(settings.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: settings.token, ops }) });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || 'Sync failed');
+    queue.splice(0, ops.length);
+    const fresh = {};
+    TABLES.forEach(t => { fresh[t] = (j.data[t] || []).map(r => normalize(t, r)); });
+    db = fresh;
+    queue.forEach(applyLocal);            // changes made while the request was in flight
+    meta.lastSync = new Date().toISOString(); meta.lastError = null;
+    persist();
+    runRecurring();
+    render();
+    if (manual) toast('Synced ✓');
+  } catch (e) {
+    meta.lastError = String(e && e.message || e); persist();
+    if (manual) toast('Sync failed: ' + meta.lastError);
+  } finally { syncing = false; updateSyncUI(); }
+}
+function updateSyncUI() {
+  const dot = $('#syncDot'), txt = $('#syncTxt');
+  dot.className = 'dot';
+  if (!settings.url) { txt.textContent = 'Local'; return; }
+  if (syncing) { dot.classList.add('busy'); txt.textContent = 'Syncing'; return; }
+  if (meta.lastError) { dot.classList.add('err'); txt.textContent = queue.length ? queue.length + ' unsynced' : 'Offline'; return; }
+  if (queue.length) { dot.classList.add('pending'); txt.textContent = queue.length + ' pending'; return; }
+  dot.classList.add('ok'); txt.textContent = 'Synced';
+}
+
+/* ============================== Recurring ============================== */
+function runRecurring() {
+  const t = today(), ops = [];
+  db.Recurring.forEach(r => {
+    if (r.active === false || !r.startDate || !r.amount) return;
+    let ym = r.lastMonth ? addMonths(r.lastMonth, 1) : r.startDate.slice(0, 7);
+    let last = r.lastMonth || null;
+    for (let guard = 0; guard < 120; guard++) {
+      const dim = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
+      const date = ym + '-' + pad(Math.min(r.day || 1, dim));
+      if (date > t || (r.endDate && date > r.endDate)) break;
+      if (date >= r.startDate) ops.push(put('Transactions', { id: 'rec_' + r.id + '_' + ym.replace('-', ''), date, type: r.type,
+        amount: r.amount, category: r.category, account: r.account, note: r.note || '', source: 'recurring', recurringId: r.id }));
+      last = ym; ym = addMonths(ym, 1);
+    }
+    if (last && last !== r.lastMonth) ops.push(put('Recurring', { ...r, lastMonth: last }));
+  });
+  if (ops.length) commit(ops, { silent: true });
+}
+
+/* ============================== Derived data ============================== */
+const vehicleById = id => db.Vehicles.find(v => v.id === id);
+const txMonth = ym => db.Transactions.filter(t => t.date && t.date.startsWith(ym));
+const isBank = t => (t.source || '').startsWith('bank');
+const inbox = () => db.Transactions.filter(t => isBank(t) && !t.category && t.type !== 'transfer').sort((a, b) => b.date.localeCompare(a.date));
+function categories(kind) {
+  const base = kind === 'income' ? INC : kind === 'car' ? CAR : EXP;
+  const used = db.Transactions.filter(t => kind === 'car' ? t.vehicleId : (t.type === kind && !t.vehicleId)).map(t => t.category);
+  return [...new Set([...base, ...used.filter(c => c && c !== 'Card bill' && c !== 'Transfer'), ...(EXTRA_CATS[kind] || [])])];
+}
+function accounts() {
+  return [...new Set([...DEFAULT_ACCOUNTS, ...db.Transactions.map(t => t.account), ...db.Recurring.map(r => r.account)].filter(Boolean))];
+}
+function txTitle(t) { return t.note || t.merchant || t.category || (t.type === 'income' ? 'Income' : 'Expense'); }
+function txIcon(t) { return EMOJI[t.category] || (t.vehicleId ? '🚙' : t.type === 'income' ? '💰' : t.type === 'transfer' ? '⇄' : (t.category || '•').slice(0, 1)); }
+
+function maintStatus(m) {
+  const v = vehicleById(m.vehicleId), cur = v ? v.currentKm : null;
+  let kmLeft = null, daysLeft = null, dueDate = null, dueKm = null, pk = 0, pt = 0;
+  if (m.everyKm && m.lastKm != null) { dueKm = m.lastKm + m.everyKm; if (cur != null) { kmLeft = dueKm - cur; pk = (cur - m.lastKm) / m.everyKm; } }
+  if (m.everyMonths && m.lastDate) {
+    const d = parseISO(m.lastDate); d.setMonth(d.getMonth() + m.everyMonths); dueDate = isoOf(d);
+    const now = parseISO(today()), start = parseISO(m.lastDate);
+    daysLeft = Math.round((d - now) / 864e5); pt = (now - start) / Math.max(d - start, 1);
+  }
+  const never = !m.lastDate && m.lastKm == null;
+  let level = 'ok';
+  if (never) level = 'unknown';
+  else if ((kmLeft != null && kmLeft <= 0) || (daysLeft != null && daysLeft <= 0)) level = 'overdue';
+  else if ((kmLeft != null && kmLeft <= 1000) || (daysLeft != null && daysLeft <= 30)) level = 'soon';
+  return { level, kmLeft, daysLeft, dueDate, dueKm, pct: Math.min(Math.max(pk, pt, 0), 1), never };
+}
+function maintText(s) {
+  if (s.never) return 'Set when it was last done';
+  const parts = [];
+  if (s.kmLeft != null) parts.push(s.kmLeft <= 0 ? km(-s.kmLeft) + ' over' : 'in ' + km(s.kmLeft));
+  else if (s.dueKm != null) parts.push('at ' + km(s.dueKm));
+  if (s.daysLeft != null) parts.push(s.daysLeft <= 0 ? Math.abs(s.daysLeft) + ' days late' : s.daysLeft > 60 ? 'by ' + fmtDate(s.dueDate).slice(3) : 'in ' + s.daysLeft + ' days');
+  return parts.join(' · ') || 'No interval set';
+}
+const LEVEL_ORDER = { overdue: 0, soon: 1, unknown: 2, ok: 3 };
+const LEVEL_TXT = { overdue: 'Overdue', soon: 'Soon', unknown: 'Set up', ok: 'OK' };
+
+function fuelStats(vid) {
+  const fills = db.Transactions.filter(t => t.vehicleId === vid && t.category === 'Fuel' && t.odometer && t.liters)
+    .sort((a, b) => a.odometer - b.odometer);
+  let dist = 0, lit = 0, last = null, acc = 0; const per = {};
+  for (const t of fills) {
+    if (last === null) { if (t.fullTank !== false) { last = t.odometer; acc = 0; } continue; }
+    acc += t.liters;
+    if (t.fullTank !== false) {
+      const d = t.odometer - last;
+      if (d > 0 && acc > 0) { per[t.id] = d / acc; dist += d; lit += acc; }
+      last = t.odometer; acc = 0;
+    }
+  }
+  return { kmPerL: lit ? dist / lit : null, per, fills };
+}
+function spent(cat, ym) {
+  return sum(txMonth(ym).filter(t => t.type === 'expense' && (cat === CAR_ALL ? t.vehicleId : (!t.vehicleId && t.category === cat))), t => t.amount);
+}
+
+/* ============================== Views ============================== */
+function monthNav() {
+  return `<div class="monthnav"><button class="iconbtn" data-act="month" data-d="-1" aria-label="Previous month">‹</button>
+    <b>${monthLabel(state.month)}</b><button class="iconbtn" data-act="month" data-d="1" aria-label="Next month">›</button></div>`;
+}
+function txItem(t) {
+  const sub = [t.category || (isBank(t) && t.type !== 'transfer' ? 'Needs a category' : ''), t.vehicle, t.account].filter(Boolean).join(' · ');
+  const isNew = isBank(t) && !t.category && t.type !== 'transfer';
+  return `<li class="item" data-act="edit" data-id="${esc(t.id)}"><div class="ic">${esc(txIcon(t))}</div>
+    <div class="grow"><div class="t1">${esc(txTitle(t))}</div><div class="t2">${esc(sub)}</div></div>
+    ${isNew ? '<span class="pill new">New</span>' : ''}
+    <div class="amt ${t.type}">${t.type === 'income' ? '+' : ''}${money2(t.amount)}</div></li>`;
+}
+
+function viewHome() {
+  const tx = txMonth(state.month);
+  const inc = sum(tx.filter(t => t.type === 'income'), t => t.amount);
+  const exp = sum(tx.filter(t => t.type === 'expense'), t => t.amount);
+  const net = inc - exp;
+  const nInbox = inbox().length;
+
+  const alerts = db.Maintenance.map(m => ({ m, s: maintStatus(m) })).filter(x => x.s.level === 'overdue' || x.s.level === 'soon')
+    .sort((a, b) => LEVEL_ORDER[a.s.level] - LEVEL_ORDER[b.s.level]);
+
+  const byCat = {};
+  tx.filter(t => t.type === 'expense').forEach(t => { const c = t.vehicleId ? 'Car' : (t.category || 'Uncategorized'); byCat[c] = (byCat[c] || 0) + t.amount; });
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const maxCat = cats.length ? cats[0][1] : 1;
+
+  const budgets = db.Budgets.map(b => ({ b, used: spent(b.category, state.month) }));
+  const recent = [...db.Transactions].sort((a, b) => (b.date + b.updatedAt).localeCompare(a.date + a.updatedAt)).slice(0, 5);
+
+  return `${monthNav()}
+  <div class="card"><h2>Net this month</h2><div class="big ${net < 0 ? 'neg' : ''}">${money(net)}</div>
+    <div class="row2"><div class="stat"><small>Income</small><b class="pos">${money(inc)}</b></div>
+    <div class="stat"><small>Expenses</small><b>${money(exp)}</b></div></div></div>
+  ${nInbox ? `<button class="banner" data-act="inbox"><span class="n">${nInbox}</span><span class="grow"><b>New from bank & Amex</b><br><span class="muted">Tap to categorize</span></span>›</button>` : ''}
+  ${alerts.length ? `<div class="card"><h2>Car service</h2><ul class="list">${alerts.slice(0, 5).map(({ m, s }) => {
+    const v = vehicleById(m.vehicleId);
+    return `<li class="item" data-act="maint" data-id="${esc(m.id)}"><div class="ic">🔧</div><div class="grow"><div class="t1">${esc(m.name)}</div>
+      <div class="t2">${esc(v ? v.name : '')} · ${esc(maintText(s))}</div></div><span class="pill ${s.level}">${LEVEL_TXT[s.level]}</span></li>`;
+  }).join('')}</ul></div>` : ''}
+  ${budgets.length ? `<div class="card"><h2>Budgets <button data-act="budgets">Edit</button></h2>${budgets.map(({ b, used }) => {
+    const p = b.monthly ? used / b.monthly : 0, cls = p >= 1 ? 'overdue' : p >= .8 ? 'soon' : '';
+    return `<div class="barrow"><div class="lbl"><span>${esc(b.category)}</span><span class="${p >= 1 ? 'neg' : 'muted'}">${money(used)} / ${money(b.monthly)}</span></div>
+      <div class="bar"><i class="${cls}" style="width:${Math.min(p, 1) * 100}%"></i></div></div>`;
+  }).join('')}</div>` : ''}
+  <div class="card"><h2>Spending by category</h2>${cats.length ? cats.slice(0, 8).map(([c, v]) => `<div class="barrow">
+    <div class="lbl"><span>${esc(EMOJI[c] || (c === 'Car' ? '🚙' : '•'))} ${esc(c)}</span><span class="muted">${money(v)}</span></div>
+    <div class="bar"><i style="width:${v / maxCat * 100}%"></i></div></div>`).join('') : '<div class="empty">No expenses this month yet.</div>'}</div>
+  <div class="card"><h2>Recent <button data-act="tab" data-tab="money">All</button></h2>
+    ${recent.length ? `<ul class="list">${recent.map(txItem).join('')}</ul>` : `<div class="empty"><b>Welcome to Axel</b>Tap + to add your first entry, or connect your Google Sheet in More.</div>`}</div>`;
+}
+
+function filteredTx() {
+  const q = state.q.trim().toLowerCase();
+  return txMonth(state.month).filter(t =>
+    (state.type === 'all' || (state.type === 'car' ? t.vehicleId : t.type === state.type)) &&
+    (!state.account || t.account === state.account) &&
+    (!q || [t.note, t.merchant, t.category, t.vehicle, t.account, String(t.amount)].some(x => x && String(x).toLowerCase().includes(q)))
+  ).sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+}
+function txListHTML() {
+  const list = filteredTx();
+  if (!list.length) return '<div class="empty">Nothing here for this month.</div>';
+  const inc = sum(list.filter(t => t.type === 'income'), t => t.amount), exp = sum(list.filter(t => t.type === 'expense'), t => t.amount);
+  let html = `<div class="hint">In <b class="pos">${money(inc)}</b> · Out <b>${money(exp)}</b> · ${list.length} entries</div>`;
+  let day = null, chunk = [];
+  const flush = () => { if (chunk.length) { const d = sum(chunk.filter(t => t.type === 'expense'), t => t.amount);
+    html += `<div class="day"><span>${dayLabel(day)}</span><span>${d ? money(d) : ''}</span></div><div class="card" style="padding:4px 16px"><ul class="list">${chunk.map(txItem).join('')}</ul></div>`; } };
+  list.forEach(t => { if (t.date !== day) { flush(); day = t.date; chunk = []; } chunk.push(t); });
+  flush();
+  return html;
+}
+function viewMoney() {
+  const types = [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income'], ['car', 'Car'], ['transfer', 'Transfers']];
+  return `${monthNav()}
+  <div class="chips">${types.map(([k, l]) => `<button class="chip ${state.type === k ? 'on' : ''}" data-act="ftype" data-k="${k}">${l}</button>`).join('')}</div>
+  <div class="chips"><button class="chip ${!state.account ? 'on' : ''}" data-act="facc" data-k="">All accounts</button>${accounts().map(a =>
+    `<button class="chip ${state.account === a ? 'on' : ''}" data-act="facc" data-k="${esc(a)}">${esc(a)}</button>`).join('')}</div>
+  <input class="search" id="search" type="search" placeholder="Search" value="${esc(state.q)}">
+  <div id="txList">${txListHTML()}</div>`;
+}
+
+function viewCar() {
+  if (!db.Vehicles.length) return `<div class="card empty"><b>No vehicles yet</b>Add your car to track expenses, fuel and service intervals.
+    <div class="btnrow"><button class="btn" data-act="vehicle">Add a vehicle</button></div></div>`;
+  if (!vehicleById(state.vehicle)) state.vehicle = db.Vehicles[0].id;
+  const v = vehicleById(state.vehicle);
+  const year = today().slice(0, 4);
+  const carTx = db.Transactions.filter(t => t.vehicleId === v.id && t.type === 'expense').sort((a, b) => b.date.localeCompare(a.date));
+  const yearTx = carTx.filter(t => t.date.startsWith(year));
+  const fs = fuelStats(v.id);
+  const maint = db.Maintenance.filter(m => m.vehicleId === v.id).map(m => ({ m, s: maintStatus(m) }))
+    .sort((a, b) => LEVEL_ORDER[a.s.level] - LEVEL_ORDER[b.s.level] || b.s.pct - a.s.pct);
+  const byCat = {}; yearTx.forEach(t => { byCat[t.category || 'Other'] = (byCat[t.category || 'Other'] || 0) + t.amount; });
+
+  return `<div class="chips">${db.Vehicles.map(x => `<button class="chip ${x.id === v.id ? 'on' : ''}" data-act="pickveh" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}
+    <button class="chip" data-act="vehicle">+ Vehicle</button></div>
+  <div class="card"><h2>${esc(v.name)}${v.plate ? ' · ' + esc(v.plate) : ''} <button data-act="vehicle" data-id="${esc(v.id)}">Edit</button></h2>
+    <div class="kmrow"><div class="big">${km(v.currentKm)}</div><button class="btn small" data-act="km" data-id="${esc(v.id)}">Update km</button></div>
+    <div class="row2"><div class="stat"><small>Spent in ${year}</small><b>${money(sum(yearTx, t => t.amount))}</b></div>
+    <div class="stat"><small>Fuel economy</small><b>${fs.kmPerL ? fs.kmPerL.toFixed(1) + ' km/L' : '—'}</b>${fs.kmPerL ? `<small>${(100 / fs.kmPerL).toFixed(1)} L/100km</small>` : ''}</div></div></div>
+  <div class="card"><h2>Service intervals <button data-act="maint" data-veh="${esc(v.id)}">+ Add</button></h2>
+    ${maint.length ? `<ul class="list">${maint.map(({ m, s }) => `<li class="item" data-act="maint" data-id="${esc(m.id)}">
+      <div class="grow"><div class="t1">${esc(m.name)}</div><div class="t2">${esc(maintText(s))}</div>
+      ${s.never ? '' : `<div class="bar"><i class="${s.level}" style="width:${s.pct * 100}%"></i></div>`}</div>
+      <span class="pill ${s.level}">${LEVEL_TXT[s.level]}</span>
+      <button class="btn small ghost" data-act="done" data-id="${esc(m.id)}">Done</button></li>`).join('')}</ul>`
+      : '<div class="empty">No service items. Tap “+ Add”.</div>'}</div>
+  <div class="card"><h2>Fuel log</h2>${fs.fills.length ? `<ul class="list">${[...fs.fills].reverse().slice(0, 6).map(t => `<li class="item" data-act="edit" data-id="${esc(t.id)}">
+      <div class="ic">⛽</div><div class="grow"><div class="t1">${t.liters} L · ${money2(t.amount)}</div><div class="t2">${fmtDate(t.date)} · ${km(t.odometer)}${t.fullTank === false ? ' · partial' : ''}</div></div>
+      <div class="amt">${fs.per[t.id] ? fs.per[t.id].toFixed(1) + ' km/L' : ''}</div></li>`).join('')}</ul>`
+      : '<div class="empty">Log fuel with km and liters (full tank) to see consumption.</div>'}</div>
+  ${Object.keys(byCat).length ? `<div class="card"><h2>${year} by category</h2>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, a]) =>
+    `<div class="barrow"><div class="lbl"><span>${esc(EMOJI[c] || '•')} ${esc(c)}</span><span class="muted">${money(a)}</span></div></div>`).join('')}</div>` : ''}
+  <div class="card"><h2>Recent car expenses</h2>${carTx.length ? `<ul class="list">${carTx.slice(0, 8).map(txItem).join('')}</ul>` : '<div class="empty">None yet. Tap + to add one.</div>'}</div>`;
+}
+
+function viewMore() {
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const row = (act, ic, t1, t2) => `<li class="item" data-act="${act}"><div class="ic">${ic}</div><div class="grow"><div class="t1">${t1}</div><div class="t2">${t2}</div></div>›</li>`;
+  return `${standalone ? '' : `<div class="note">📲 <b>Install on iPhone:</b> open this page in Safari → Share button → <b>Add to Home Screen</b>.</div>`}
+  <div class="card menu"><ul class="list">
+    ${row('syncset', '☁️', 'Google Sheet sync', settings.url ? (meta.lastSync ? 'Last synced ' + new Date(meta.lastSync).toLocaleString('en-GB') : 'Connected') : 'Not connected — data stays on this device')}
+    ${row('inbox', '📥', 'Bank & Amex inbox', inbox().length + ' to categorize')}
+    ${row('budgets', '🎯', 'Monthly budgets', db.Budgets.length + ' set')}
+    ${row('recurring', '🔁', 'Recurring entries', db.Recurring.filter(r => r.active !== false).length + ' active')}
+    ${row('rules', '🧠', 'Learned categories', db.Rules.length + ' businesses remembered')}
+    ${row('vehicles', '🚙', 'Vehicles', db.Vehicles.length + ' vehicles')}
+    ${row('export', '📤', 'Export & backup', 'CSV for Excel, JSON backup')}
+  </ul></div>
+  <div class="note">For Excel summaries: open your Google Sheet on the computer → <b>File → Download → Microsoft Excel</b>. The <b>Summary</b> tab has monthly totals, categories and accounts.</div>
+  <p class="hint" style="text-align:center">Axel · ${db.Transactions.length} entries on this device</p>`;
+}
+
+function render() {
+  const views = { home: viewHome, money: viewMoney, car: viewCar, more: viewMore };
+  const titles = { home: 'Axel', money: 'Money', car: 'Car', more: 'More' };
+  const y = window.scrollY;
+  $('#view').innerHTML = views[state.tab]();
+  $('#title').textContent = titles[state.tab];
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
+  $('#fab').style.display = state.tab === 'more' ? 'none' : '';
+  window.scrollTo(0, y);
+  updateSyncUI();
+  if (sheetRefresh) sheetRefresh();
+}
+
+/* ============================== Bottom sheet ============================== */
+let sheetRefresh = null;    // re-renders list sheets after data changes
+function openSheet(html, refresh) {
+  $('#sheetBody').innerHTML = html; sheetRefresh = refresh || null;
+  $('#sheet').classList.remove('hidden'); document.body.style.overflow = 'hidden';
+}
+function closeSheet() { $('#sheet').classList.add('hidden'); document.body.style.overflow = ''; sheetRefresh = null; draft = null; }
+const head = t => `<h3>${t}<button data-act="close" aria-label="Close">✕</button></h3>`;
+const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(sel ?? '') === String(v) ? 'selected' : ''}>${esc(label ?? v)}</option>`;
+
+/* ---------- Transaction form ---------- */
+let draft = null;
+function openTx(t, opts = {}) {
+  const existing = t && db.Transactions.some(x => x.id === t.id);
+  draft = t ? { ...t } : { id: uid(), date: today(), type: 'expense', amount: null, category: '', account: settings.lastAccount || 'Cash', source: 'manual' };
+  draft._editing = existing; draft._remember = true; draft._done = []; draft._inbox = !!opts.inbox;
+  draft._kind = opts.kind || (draft.vehicleId ? 'car' : (draft.type || 'expense'));
+  if (draft._kind === 'car') prepCar();
+  sheetRefresh = null;
+  $('#sheetBody').innerHTML = txFormHTML();
+  $('#sheet').classList.remove('hidden'); document.body.style.overflow = 'hidden';
+  if (!existing && !draft.merchant) setTimeout(() => { const a = $('#amount'); if (a) a.focus(); }, 250);
+}
+function prepCar() {
+  if (!draft.vehicleId || !vehicleById(draft.vehicleId)) { const v = vehicleById(state.vehicle) || db.Vehicles[0]; draft.vehicleId = v ? v.id : null; }
+  if (draft.fullTank == null) draft.fullTank = true;
+  if (draft.category && !categories('car').includes(draft.category)) draft.category = '';
+}
+function txFormHTML() {
+  const d = draft, k = d._kind;
+  const kinds = [['expense', 'Expense'], ['income', 'Income'], ['car', 'Car'], ['transfer', 'Transfer']];
+  const cats = k === 'transfer' ? [] : categories(k);
+  const veh = vehicleById(d.vehicleId);
+  const maint = k === 'car' && veh ? db.Maintenance.filter(m => m.vehicleId === veh.id) : [];
+  const showDone = k === 'car' && ['Service', 'Repair', 'Parts', 'Test & License', 'Insurance'].includes(d.category) && maint.length;
+  return `<form data-form="tx" autocomplete="off">${head(d._editing ? (d._inbox ? 'Categorize' : 'Edit entry') : 'New entry')}
+  <div class="seg">${kinds.map(([v, l]) => `<button type="button" class="${k === v ? 'on' : ''}" data-act="kind" data-k="${v}">${l}</button>`).join('')}</div>
+  ${d.merchant ? `<div class="note"><b>${esc(d.merchant)}</b><br>${esc(d.account || '')} · ${fmtDate(d.date)}${d.bankCategory ? ' · bank says: ' + esc(d.bankCategory) : ''}</div>` : ''}
+  <label class="field"><span>Amount (₪)</span><input class="amount" id="amount" name="amount" inputmode="decimal" placeholder="0" value="${d.amount ?? ''}"></label>
+  ${k === 'car' ? (db.Vehicles.length ? `<label class="field"><span>Vehicle</span><select name="vehicleId">${db.Vehicles.map(v => opt(v.id, v.name, d.vehicleId)).join('')}</select></label>`
+    : `<div class="note">No vehicles yet. <a href="#" data-act="vehicle">Add one</a> to log car expenses.</div>`) : ''}
+  ${k !== 'transfer' ? `<label class="field"><span>Category</span><select name="category">
+    ${d.category ? '' : opt('', 'Choose…', '')}${cats.map(c => opt(c, (EMOJI[c] ? EMOJI[c] + ' ' : '') + c, d.category)).join('')}${opt('__new', '+ New category…', '')}</select></label>`
+    : `<div class="hint">Transfers (like the monthly Amex charge from the bank) aren't counted as income or expense.</div>`}
+  <div class="grid2"><label class="field"><span>Date</span><input type="date" name="date" value="${esc(d.date)}"></label>
+    <label class="field"><span>Account</span><select name="account">${accounts().map(a => opt(a, a, d.account)).join('')}${opt('__new', '+ New…', '')}</select></label></div>
+  ${k === 'car' ? `<div class="grid2"><label class="field"><span>Odometer (km)</span><input name="odometer" inputmode="numeric" placeholder="${veh && veh.currentKm ? Math.round(veh.currentKm) : ''}" value="${d.odometer ?? ''}"></label>
+    ${d.category === 'Fuel' ? `<label class="field"><span>Liters</span><input name="liters" inputmode="decimal" value="${d.liters ?? ''}"></label>` : '<div></div>'}</div>
+    ${d.category === 'Fuel' ? `<label class="check"><input type="checkbox" name="fullTank" ${d.fullTank !== false ? 'checked' : ''}> Filled to full (needed for km/L)</label>` : ''}` : ''}
+  ${showDone ? `<div class="field"><span>Mark service as done</span>${maint.map(m => `<label class="check"><input type="checkbox" name="_done" value="${esc(m.id)}" ${d._done.includes(m.id) ? 'checked' : ''}> ${esc(m.name)}</label>`).join('')}</div>` : ''}
+  <label class="field"><span>Note</span><input name="note" value="${esc(d.note || '')}" placeholder="Optional"></label>
+  ${d.merchant && merchantKey(d.merchant) ? `<label class="check"><input type="checkbox" name="_remember" ${d._remember ? 'checked' : ''}> Always use this for “${esc(d.merchant.slice(0, 32))}”</label>` : ''}
+  <div class="btnrow">${d._editing ? '<button type="button" class="btn danger" data-act="deltx" style="flex:0 0 30%">Delete</button>' : ''}<button class="btn" type="submit">Save</button></div>
+  </form>`;
+}
+function txInput(e) {
+  const el = e.target; if (!draft || !el.name) return;
+  const n = el.name;
+  if (el.tagName === 'SELECT' && e.type === 'input') return;   // selects are handled on 'change' only
+  if (n === '_done') { draft._done = [...document.querySelectorAll('input[name="_done"]:checked')].map(x => x.value); return; }
+  if (el.type === 'checkbox') { draft[n] = el.checked; return; }
+  if ((n === 'category' || n === 'account') && el.value === '__new') {
+    const v = (prompt(n === 'category' ? 'New category name' : 'New account name') || '').trim();
+    if (v) { draft[n] = v; if (n === 'account') DEFAULT_ACCOUNTS.push(v); else EXTRA_CATS[draft._kind] = [...(EXTRA_CATS[draft._kind] || []), v]; }
+    rerenderTx(); return;
+  }
+  draft[n] = el.value;
+  if (e.type === 'change' && (n === 'category' || n === 'vehicleId')) rerenderTx();
+}
+function rerenderTx() { $('#sheetBody').innerHTML = txFormHTML(); }
+function saveTx() {
+  const d = draft, k = d._kind;
+  const amount = parseNum(d.amount);
+  if (!amount || amount <= 0) return toast('Enter an amount');
+  if (!d.date) return toast('Pick a date');
+  if (k !== 'transfer' && !d.category) return toast('Pick a category');
+  if (k === 'car' && !d.vehicleId) return toast('Add a vehicle first');
+  const veh = k === 'car' ? vehicleById(d.vehicleId) : null;
+  const odo = k === 'car' ? parseNum(d.odometer) : null;
+  const row = { ...d, amount, type: k === 'car' ? 'expense' : k,
+    category: k === 'transfer' ? (d.category === 'Card bill' ? 'Card bill' : 'Transfer') : d.category,
+    vehicleId: veh ? veh.id : null, vehicle: veh ? veh.name : null, odometer: odo,
+    liters: k === 'car' && d.category === 'Fuel' ? parseNum(d.liters) : null,
+    fullTank: k === 'car' && d.category === 'Fuel' ? d.fullTank !== false : null };
+  const ops = [put('Transactions', row)];
+  if (veh && odo && odo > (veh.currentKm || 0)) ops.push(put('Vehicles', { ...veh, currentKm: odo }));
+  if (veh && d._done.length) d._done.forEach(id => { const m = db.Maintenance.find(x => x.id === id);
+    if (m) ops.push(put('Maintenance', { ...m, lastDate: d.date, lastKm: odo || veh.currentKm || null })); });
+  if (d.merchant && d._remember) {
+    const key = merchantKey(d.merchant);
+    if (key) {
+      ops.push(put('Rules', { id: key, match: d.merchant, type: row.type, category: row.category, vehicleId: row.vehicleId }));
+      inbox().filter(t => t.id !== d.id && merchantKey(t.merchant) === key).forEach(t =>
+        ops.push(put('Transactions', { ...t, type: row.type, category: row.category, vehicleId: row.vehicleId, vehicle: row.vehicle })));
+    }
+  }
+  if (!isBank(d) && row.account) { settings.lastAccount = row.account; save('axel.settings', settings); }
+  const fromInbox = d._inbox;
+  closeSheet(); commit(ops);
+  const left = ops.filter(o => o.table === 'Transactions').length;
+  toast(left > 1 ? `Saved · ${left - 1} more from this business categorized` : 'Saved');
+  if (fromInbox && inbox().length) openTx(inbox()[0], { inbox: true });
+}
+
+/* ---------- Inbox ---------- */
+function openInbox() {
+  const html = () => { const list = inbox(); return head('Bank & Amex inbox') + (list.length
+    ? `<p class="hint">Pick a category once per business — Axel remembers it for next time.</p><ul class="list">${list.map(txItem).join('')}</ul>
+       <div class="btnrow"><button class="btn" data-act="inboxgo">Start categorizing</button></div>`
+    : `<div class="empty"><b>All done 🎉</b>New transactions from Beinleumi and Amex will appear here.</div>`); };
+  openSheet(html(), () => { $('#sheetBody').innerHTML = html(); });
+}
+
+/* ---------- Vehicles & maintenance ---------- */
+function openVehicle(id) {
+  const v = vehicleById(id) || {};
+  openSheet(`<form data-form="vehicle" data-id="${esc(v.id || '')}">${head(v.id ? 'Edit vehicle' : 'New vehicle')}
+    <label class="field"><span>Name</span><input name="name" required value="${esc(v.name || '')}" placeholder="e.g. Jimny"></label>
+    <div class="grid2"><label class="field"><span>Plate</span><input name="plate" value="${esc(v.plate || '')}"></label>
+    <label class="field"><span>Current km</span><input name="currentKm" inputmode="numeric" value="${v.currentKm ?? ''}"></label></div>
+    ${v.id ? '' : `<label class="check"><input type="checkbox" name="template" checked> Add a standard service list</label>
+    <label class="check"><input type="checkbox" name="fourwd"> 4x4 (adds gearbox, transfer case & diff oils)</label>
+    <p class="hint">Intervals are generic — adjust them to your owner's manual afterwards.</p>`}
+    <div class="btnrow">${v.id ? `<button type="button" class="btn danger" data-act="delveh" data-id="${esc(v.id)}" style="flex:0 0 30%">Delete</button>` : ''}<button class="btn">Save</button></div></form>`);
+}
+function saveVehicle(f, form) {
+  const old = vehicleById(form.dataset.id);
+  const v = { ...(old || { id: uid() }), name: f.get('name').trim(), plate: f.get('plate').trim(), currentKm: parseNum(f.get('currentKm')) };
+  if (!v.name) return toast('Give it a name');
+  const ops = [put('Vehicles', v)];
+  if (!old && f.get('template')) [...SERVICE_TEMPLATE, ...(f.get('fourwd') ? SERVICE_4X4 : [])].forEach(([name, everyKm, everyMonths]) =>
+    ops.push(put('Maintenance', { id: uid(), vehicleId: v.id, name, everyKm, everyMonths, lastDate: null, lastKm: null, note: '' })));
+  if (old && old.name !== v.name) db.Transactions.filter(t => t.vehicleId === v.id).forEach(t => ops.push(put('Transactions', { ...t, vehicle: v.name })));
+  state.vehicle = v.id; if (!old) state.tab = 'car';
+  closeSheet(); commit(ops);
+}
+function openKm(id) {
+  const v = vehicleById(id);
+  openSheet(`<form data-form="km" data-id="${esc(id)}">${head('Update km · ' + esc(v.name))}
+    <label class="field"><span>Odometer now</span><input class="amount" name="km" inputmode="numeric" value="${v.currentKm ?? ''}"></label>
+    <button class="btn">Save</button></form>`);
+  setTimeout(() => { const i = $('#sheetBody input'); i.focus(); i.select(); }, 250);
+}
+function openMaint(id, vehId) {
+  const m = db.Maintenance.find(x => x.id === id) || { vehicleId: vehId || state.vehicle };
+  const v = vehicleById(m.vehicleId);
+  const s = m.id ? maintStatus(m) : null;
+  openSheet(`<form data-form="maint" data-id="${esc(m.id || '')}" data-veh="${esc(m.vehicleId)}">${head(m.id ? esc(m.name) : 'New service item')}
+    ${s && !s.never ? `<div class="note">Next: ${s.dueKm != null ? 'at <b>' + km(s.dueKm) + '</b>' : ''}${s.dueKm != null && s.dueDate ? ' or ' : ''}${s.dueDate ? 'by <b>' + fmtDate(s.dueDate) + '</b>' : ''} — ${esc(maintText(s))}</div>` : ''}
+    <label class="field"><span>Name</span><input name="name" required value="${esc(m.name || '')}" placeholder="e.g. Engine oil & filter"></label>
+    <div class="grid2"><label class="field"><span>Every (km)</span><input name="everyKm" inputmode="numeric" value="${m.everyKm ?? ''}" placeholder="—"></label>
+    <label class="field"><span>Every (months)</span><input name="everyMonths" inputmode="numeric" value="${m.everyMonths ?? ''}" placeholder="—"></label></div>
+    <div class="grid2"><label class="field"><span>Last done (date)</span><input type="date" name="lastDate" value="${esc(m.lastDate || '')}"></label>
+    <label class="field"><span>Last done (km)</span><input name="lastKm" inputmode="numeric" value="${m.lastKm ?? ''}" placeholder="${v && v.currentKm ? Math.round(v.currentKm) : ''}"></label></div>
+    <label class="field"><span>Note</span><input name="note" value="${esc(m.note || '')}" placeholder="e.g. 5W-30, 3.5 L"></label>
+    ${m.id ? `<button type="button" class="btn ghost" data-act="done" data-id="${esc(m.id)}">✓ Done today at ${km(v && v.currentKm)}</button>` : ''}
+    <div class="btnrow">${m.id ? `<button type="button" class="btn danger" data-act="delmaint" data-id="${esc(m.id)}" style="flex:0 0 30%">Delete</button>` : ''}<button class="btn">Save</button></div></form>`);
+}
+function saveMaint(f, form) {
+  const old = db.Maintenance.find(x => x.id === form.dataset.id);
+  const m = { ...(old || { id: uid(), vehicleId: form.dataset.veh }), name: f.get('name').trim(), everyKm: parseNum(f.get('everyKm')),
+    everyMonths: parseNum(f.get('everyMonths')), lastDate: f.get('lastDate') || null, lastKm: parseNum(f.get('lastKm')), note: f.get('note').trim() };
+  if (!m.name) return toast('Give it a name');
+  if (!m.everyKm && !m.everyMonths) return toast('Set km and/or months');
+  closeSheet(); commit([put('Maintenance', m)]);
+}
+function markDone(id) {
+  const m = db.Maintenance.find(x => x.id === id), v = m && vehicleById(m.vehicleId);
+  if (!m) return;
+  if (v && v.currentKm == null && m.everyKm) { toast('Update the car’s km first'); openKm(v.id); return; }
+  closeSheet(); commit([put('Maintenance', { ...m, lastDate: today(), lastKm: v ? v.currentKm : m.lastKm })]);
+  toast('✓ ' + m.name + ' done');
+}
+function openVehicles() {
+  const html = () => head('Vehicles') + `<ul class="list">${db.Vehicles.map(v => `<li class="item" data-act="vehicle" data-id="${esc(v.id)}"><div class="ic">🚙</div>
+    <div class="grow"><div class="t1">${esc(v.name)}</div><div class="t2">${esc(v.plate || '')} ${km(v.currentKm)}</div></div>›</li>`).join('')}</ul>
+    <div class="btnrow"><button class="btn" data-act="vehicle">+ Add vehicle</button></div>`;
+  openSheet(html(), () => { $('#sheetBody').innerHTML = html(); });
+}
+
+/* ---------- Budgets ---------- */
+function openBudgets() {
+  const html = () => head('Monthly budgets') + (db.Budgets.length ? `<ul class="list">${db.Budgets.map(b => `<li class="item" data-act="budget" data-id="${esc(b.id)}">
+    <div class="ic">${esc(EMOJI[b.category] || (b.category === CAR_ALL ? '🚙' : '🎯'))}</div><div class="grow"><div class="t1">${esc(b.category)}</div>
+    <div class="t2">${money(spent(b.category, today().slice(0, 7)))} spent this month</div></div><div class="amt">${money(b.monthly)}</div></li>`).join('')}</ul>`
+    : '<div class="empty">No budgets yet.</div>') + `<div class="btnrow"><button class="btn" data-act="budget">+ Add budget</button></div>`;
+  openSheet(html(), () => { $('#sheetBody').innerHTML = html(); });
+}
+function openBudget(id) {
+  const b = db.Budgets.find(x => x.id === id) || {};
+  openSheet(`<form data-form="budget" data-id="${esc(b.id || '')}">${head(b.id ? 'Edit budget' : 'New budget')}
+    <label class="field"><span>Category</span><select name="category">${[CAR_ALL, ...categories('expense')].map(c => opt(c, c, b.category)).join('')}</select></label>
+    <label class="field"><span>Monthly limit (₪)</span><input class="amount" name="monthly" inputmode="decimal" value="${b.monthly ?? ''}"></label>
+    <div class="btnrow">${b.id ? `<button type="button" class="btn danger" data-act="delbudget" data-id="${esc(b.id)}" style="flex:0 0 30%">Delete</button>` : ''}<button class="btn">Save</button></div></form>`);
+}
+function saveBudget(f, form) {
+  const monthly = parseNum(f.get('monthly'));
+  if (!monthly) return toast('Enter a limit');
+  const b = { ...(db.Budgets.find(x => x.id === form.dataset.id) || { id: uid() }), category: f.get('category'), monthly };
+  commit([put('Budgets', b)]); openBudgets();
+}
+
+/* ---------- Recurring ---------- */
+function openRecurringList() {
+  const html = () => head('Recurring entries') + `<div class="note">Only for things that <b>don't</b> come from Beinleumi or Amex (e.g. cash). Bank and card transactions arrive automatically.</div>` +
+    (db.Recurring.length ? `<ul class="list">${db.Recurring.map(r => `<li class="item" data-act="rec" data-id="${esc(r.id)}"><div class="ic">${esc(EMOJI[r.category] || '🔁')}</div>
+      <div class="grow"><div class="t1">${esc(r.note || r.category)}</div><div class="t2">Day ${r.day || 1} · ${esc(r.category)} · ${esc(r.account || '')}${r.active === false ? ' · paused' : ''}</div></div>
+      <div class="amt ${r.type}">${r.type === 'income' ? '+' : ''}${money2(r.amount)}</div></li>`).join('')}</ul>` : '<div class="empty">No recurring entries.</div>') +
+    `<div class="btnrow"><button class="btn" data-act="rec">+ Add recurring</button></div>`;
+  openSheet(html(), () => { $('#sheetBody').innerHTML = html(); });
+}
+function openRecurring(id, type) {
+  const r = db.Recurring.find(x => x.id === id) || { type: type || 'expense', day: new Date().getDate(), startDate: today(), active: true, account: 'Cash' };
+  openSheet(`<form data-form="rec" data-id="${esc(r.id || '')}">${head(r.id ? 'Edit recurring' : 'New recurring')}
+    <div class="seg">${['expense', 'income'].map(t => `<button type="button" class="${r.type === t ? 'on' : ''}" data-act="rectype" data-k="${t}" data-id="${esc(r.id || '')}">${t === 'expense' ? 'Expense' : 'Income'}</button>`).join('')}</div>
+    <input type="hidden" name="type" value="${r.type}">
+    <label class="field"><span>Amount (₪)</span><input class="amount" name="amount" inputmode="decimal" value="${r.amount ?? ''}"></label>
+    <label class="field"><span>Name</span><input name="note" value="${esc(r.note || '')}" placeholder="e.g. Rent"></label>
+    <div class="grid2"><label class="field"><span>Category</span><select name="category">${categories(r.type).map(c => opt(c, c, r.category)).join('')}</select></label>
+    <label class="field"><span>Account</span><select name="account">${accounts().map(a => opt(a, a, r.account)).join('')}</select></label></div>
+    <div class="grid2"><label class="field"><span>Day of month</span><input name="day" inputmode="numeric" value="${r.day ?? 1}"></label>
+    <label class="field"><span>Starts</span><input type="date" name="startDate" value="${esc(r.startDate || today())}"></label></div>
+    <label class="field"><span>Ends (optional)</span><input type="date" name="endDate" value="${esc(r.endDate || '')}"></label>
+    <label class="check"><input type="checkbox" name="active" ${r.active !== false ? 'checked' : ''}> Active</label>
+    <div class="btnrow">${r.id ? `<button type="button" class="btn danger" data-act="delrec" data-id="${esc(r.id)}" style="flex:0 0 30%">Delete</button>` : ''}<button class="btn">Save</button></div></form>`);
+}
+function saveRecurring(f, form) {
+  const amount = parseNum(f.get('amount')), day = Math.min(Math.max(parseNum(f.get('day')) || 1, 1), 31);
+  if (!amount) return toast('Enter an amount');
+  const old = db.Recurring.find(x => x.id === form.dataset.id);
+  const r = { ...(old || { id: uid(), lastMonth: null }), type: f.get('type'), amount, note: f.get('note').trim(), category: f.get('category'),
+    account: f.get('account'), day, startDate: f.get('startDate') || today(), endDate: f.get('endDate') || null, active: !!f.get('active') };
+  if (old && old.startDate !== r.startDate) r.lastMonth = null;
+  commit([put('Recurring', r)]); runRecurring(); render(); openRecurringList();
+}
+
+/* ---------- Rules ---------- */
+function openRules() {
+  const html = () => head('Learned categories') + (db.Rules.length ? `<p class="hint">New bank & Amex transactions from these businesses are categorized automatically.</p>
+    <ul class="list">${db.Rules.map(r => `<li class="item"><div class="grow"><div class="t1">${esc(r.match)}</div><div class="t2">→ ${esc(r.type === 'transfer' ? 'Transfer' : r.category)}${r.vehicleId && vehicleById(r.vehicleId) ? ' · ' + esc(vehicleById(r.vehicleId).name) : ''}</div></div>
+    <button class="btn small danger" data-act="delrule" data-id="${esc(r.id)}">Forget</button></li>`).join('')}</ul>`
+    : '<div class="empty">Nothing learned yet. Categorize something from the inbox with “Always use this” ticked.</div>');
+  openSheet(html(), () => { $('#sheetBody').innerHTML = html(); });
+}
+
+/* ---------- Sync settings ---------- */
+function openSync() {
+  openSheet(`<form data-form="sync">${head('Google Sheet sync')}
+    <p class="hint">Paste the Web app URL from Apps Script (Deploy → Web app) and the TOKEN you set in Code.gs.</p>
+    <label class="field"><span>Web app URL</span><input name="url" value="${esc(settings.url)}" placeholder="https://script.google.com/macros/s/…/exec" inputmode="url"></label>
+    <label class="field"><span>Token</span><input name="token" type="password" value="${esc(settings.token)}"></label>
+    ${meta.lastError && settings.url ? `<div class="note" style="color:var(--bad)">Last error: ${esc(meta.lastError)}</div>` : ''}
+    ${meta.lastSync ? `<p class="hint">Last synced ${new Date(meta.lastSync).toLocaleString('en-GB')} · ${queue.length} change(s) waiting</p>` : ''}
+    <div class="btnrow"><button class="btn">Save & sync</button></div>
+    ${settings.url ? '<div class="btnrow"><button type="button" class="btn ghost" data-act="disconnect">Disconnect</button></div>' : ''}</form>`);
+}
+async function saveSync(f) {
+  const url = f.get('url').trim(), token = f.get('token').trim();
+  if (url && !/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) return toast('That doesn\'t look like an Apps Script URL');
+  const firstConnect = !settings.url && url;
+  settings.url = url; settings.token = token; save('axel.settings', settings); meta.lastError = null;
+  if (firstConnect && db.Transactions.length + db.Vehicles.length) {
+    // push everything that was created locally before connecting
+    TABLES.forEach(t => db[t].forEach(r => { if (!queue.some(q => q.op === 'upsert' && q.table === t && q.row.id === r.id)) queue.push(put(t, r)); }));
+    persist();
+  }
+  closeSheet(); await sync(true);
+}
+
+/* ---------- Export / backup ---------- */
+function openExport() {
+  openSheet(`${head('Export & backup')}
+    <div class="note">Best for Excel: open the Google Sheet → File → Download → Microsoft Excel (.xlsx). It includes the Summary tab.</div>
+    <div class="btnrow"><button class="btn ghost" data-act="csv">Transactions CSV (Excel)</button></div>
+    <div class="btnrow"><button class="btn ghost" data-act="backup">Download JSON backup</button></div>
+    <div class="btnrow"><label class="btn ghost" style="text-align:center">Restore from backup<input type="file" id="restore" accept=".json,application/json" hidden></label></div>`);
+}
+async function shareOrDownload(name, text, type) {
+  const blob = new Blob([text], { type });
+  try { const file = new File([blob], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function exportCSV() {
+  const cols = ['date', 'type', 'amount', 'category', 'account', 'vehicle', 'odometer', 'liters', 'note', 'merchant'];
+  const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const rows = [...db.Transactions].sort((a, b) => a.date.localeCompare(b.date))
+    .map(t => cols.map(c => c === 'date' ? fmtDate(t.date) : q(t[c])).join(','));
+  shareOrDownload('axel-transactions-' + today() + '.csv', '﻿' + [cols.join(','), ...rows].join('\r\n'), 'text/csv');
+}
+function restore(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const data = JSON.parse(r.result);
+      if (!data || !Array.isArray(data.Transactions)) throw new Error('Not an Axel backup');
+      if (!confirm('Replace data on this device with the backup' + (settings.url ? ' and upload it to your Google Sheet' : '') + '?')) return;
+      const ops = [];
+      TABLES.forEach(t => (data[t] || []).forEach(row => ops.push(put(t, normalize(t, row)))));
+      closeSheet(); commit(ops); toast('Restored ' + ops.length + ' rows');
+    } catch (e) { toast('Restore failed: ' + e.message); }
+  };
+  r.readAsText(file);
+}
+
+/* ============================== Events ============================== */
+const ACTIONS = {
+  tab: d => { state.tab = d.tab; closeSheet(); window.scrollTo(0, 0); render(); },
+  month: d => { state.month = addMonths(state.month, Number(d.d)); render(); },
+  sync: () => sync(true),
+  close: () => closeSheet(),
+  add: () => openTx(null, state.tab === 'car' && db.Vehicles.length ? { kind: 'car' } : {}),
+  edit: d => { const t = db.Transactions.find(x => x.id === d.id); if (t) openTx(t, { inbox: isBank(t) && !t.category && t.type !== 'transfer' }); },
+  kind: d => { draft._kind = d.k; if (d.k === 'car') prepCar(); else if (!categories(d.k).includes(draft.category)) draft.category = ''; rerenderTx(); },
+  deltx: () => { if (confirm('Delete this entry?')) { const id = draft.id; closeSheet(); commit([del('Transactions', id)]); toast('Deleted'); } },
+  ftype: d => { state.type = d.k; render(); },
+  facc: d => { state.account = d.k; render(); },
+  inbox: () => openInbox(),
+  inboxgo: () => { const l = inbox(); if (l.length) openTx(l[0], { inbox: true }); },
+  pickveh: d => { state.vehicle = d.id; render(); },
+  vehicle: d => openVehicle(d.id),
+  vehicles: () => openVehicles(),
+  delveh: d => { const v = vehicleById(d.id); if (!confirm(`Delete ${v.name} and its service items? Expenses stay in your history.`)) return;
+    closeSheet(); commit([del('Vehicles', v.id), ...db.Maintenance.filter(m => m.vehicleId === v.id).map(m => del('Maintenance', m.id))]); },
+  km: d => openKm(d.id),
+  maint: d => openMaint(d.id, d.veh),
+  done: (d, el, e) => { e.stopPropagation(); markDone(d.id); },
+  delmaint: d => { if (confirm('Delete this service item?')) { closeSheet(); commit([del('Maintenance', d.id)]); } },
+  budgets: () => openBudgets(),
+  budget: d => openBudget(d.id),
+  delbudget: d => { commit([del('Budgets', d.id)]); openBudgets(); },
+  recurring: () => openRecurringList(),
+  rec: d => openRecurring(d.id),
+  rectype: d => { const f = $('#sheetBody form'); f.querySelector('[name=type]').value = d.k;
+    f.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.k === d.k));
+    f.querySelector('[name=category]').innerHTML = categories(d.k).map(c => opt(c, c, '')).join(''); },
+  delrec: d => { if (confirm('Delete this recurring entry? Entries already added stay.')) { commit([del('Recurring', d.id)]); openRecurringList(); } },
+  rules: () => openRules(),
+  delrule: d => commit([del('Rules', d.id)]),
+  syncset: () => openSync(),
+  disconnect: () => { if (!confirm('Stop syncing? Data stays on this device and in the Sheet.')) return; settings.url = ''; settings.token = ''; save('axel.settings', settings); closeSheet(); render(); },
+  export: () => openExport(),
+  csv: () => exportCSV(),
+  backup: () => { const data = {}; TABLES.forEach(t => data[t] = db[t]); shareOrDownload('axel-backup-' + today() + '.json', JSON.stringify(data, null, 1), 'application/json'); },
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const fn = ACTIONS[el.dataset.act]; if (!fn) return;
+  e.preventDefault(); fn(el.dataset, el, e);
+});
+const FORMS = { tx: () => saveTx(), vehicle: saveVehicle, km: (f, form) => { const v = vehicleById(form.dataset.id), n = parseNum(f.get('km'));
+    if (n == null) return toast('Enter km'); closeSheet(); commit([put('Vehicles', { ...v, currentKm: n })]); },
+  maint: saveMaint, budget: saveBudget, rec: saveRecurring, sync: saveSync };
+document.addEventListener('submit', e => {
+  const form = e.target; e.preventDefault();
+  const fn = FORMS[form.dataset.form]; if (fn) fn(new FormData(form), form);
+});
+$('#sheetBody').addEventListener('input', e => { if (draft && e.target.closest('form[data-form="tx"]')) txInput(e); });
+$('#sheetBody').addEventListener('change', e => {
+  if (e.target.id === 'restore' && e.target.files[0]) return restore(e.target.files[0]);
+  if (draft && e.target.closest('form[data-form="tx"]')) txInput(e);
+});
+$('#view').addEventListener('input', e => { if (e.target.id === 'search') { state.q = e.target.value; $('#txList').innerHTML = txListHTML(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { runRecurring(); sync(false); } });
+window.addEventListener('online', () => sync(false));
+
+/* ============================== Start ============================== */
+runRecurring();
+render();
+sync(false);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
