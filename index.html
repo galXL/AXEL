@@ -93,7 +93,7 @@ main{padding:4px 14px calc(env(safe-area-inset-bottom) + 100px);max-width:720px;
 .fab{position:fixed;right:20px;bottom:calc(env(safe-area-inset-bottom) + 78px);width:58px;height:58px;border-radius:20px;border:0;
   background:var(--accent);color:#fff;font-size:30px;box-shadow:0 6px 20px rgba(15,118,110,.35);z-index:6}
 @media (prefers-color-scheme:dark){.fab{color:#062b27}}
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);
   background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-top:1px solid var(--line);padding:6px 0 calc(env(safe-area-inset-bottom) + 6px)}
 .tabs button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted);padding:4px}
@@ -130,6 +130,15 @@ main{padding:4px 14px calc(env(safe-area-inset-bottom) + 100px);max-width:720px;
   padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;max-width:86vw;text-align:center}
 .toast.on{opacity:1}
 code{background:var(--bg);padding:1px 5px;border-radius:6px;font-size:13px;word-break:break-all}
+.pill.auto{background:var(--accent-soft);color:var(--accent)}
+.duecard{background:var(--warn-soft);border-radius:var(--radius);padding:14px 16px;margin:10px 0}
+.duecard b{display:block}
+.duecard .btnrow{margin-top:10px}
+.spark{width:100%;height:52px;display:block;margin-top:10px}
+.spark polyline{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.spark path{fill:var(--accent-soft);opacity:.7}
+.suggest{display:flex;gap:10px;align-items:flex-start;background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
+ol.steps{padding-left:20px;margin:8px 0;font-size:14px}ol.steps li{margin:6px 0}
 </style>
 </head>
 <body>
@@ -143,18 +152,23 @@ code{background:var(--bg);padding:1px 5px;border-radius:6px;font-size:13px;word-
   <button data-act="tab" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
   <button data-act="tab" data-tab="money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>Money</button>
   <button data-act="tab" data-tab="car"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17h5M3 12h18"/></svg>Car</button>
+  <button data-act="tab" data-tab="invest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M4 16l5-5 4 3 7-7"/><path d="M15 7h5v5"/></svg>Invest</button>
   <button data-act="tab" data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>More</button>
 </nav>
 <div class="sheet hidden" id="sheet"><div class="sheet-bg" data-act="close"></div><div class="sheet-panel"><div class="grab"></div><div id="sheetBody"></div></div></div>
 <div class="toast" id="toast"></div>
 
+<script src="categorizer.js"></script>
 <script>
 'use strict';
 /* ============================== Constants ============================== */
-const TABLES = ['Transactions', 'Vehicles', 'Maintenance', 'Rules', 'Recurring', 'Budgets'];
-const NUM_FIELDS = ['amount', 'odometer', 'currentKm', 'everyKm', 'everyMonths', 'lastKm', 'liters', 'day', 'monthly'];
+const CORE_TABLES = ['Transactions', 'Vehicles', 'Maintenance', 'Rules', 'Recurring', 'Budgets'];
+const INV_TABLES = ['InvAccounts', 'Holdings', 'InvHistory', 'Fx'];
+const TABLES = [...CORE_TABLES, ...INV_TABLES];
+const NUM_FIELDS = ['amount', 'odometer', 'currentKm', 'everyKm', 'everyMonths', 'lastKm', 'liters', 'day', 'monthly',
+  'quantity', 'price', 'value', 'valueILS', 'costBasis', 'remindDays', 'principal', 'rate'];
 const EXP = ['Groceries', 'Restaurants & Cafes', 'Housing', 'Bills & Utilities', 'Transport', 'Health', 'Shopping', 'Clothing',
-  'Entertainment', 'Subscriptions', 'Travel', 'Gifts', 'Education', 'Fees & Charges', 'Other'];
+  'Entertainment', 'Subscriptions', 'Travel', 'Gifts', 'Education', 'Fees & Charges', 'Insurance', 'Other'];
 const INC = ['Salary', 'Bonus', 'Refund', 'Investments', 'Gift', 'Other'];
 const CAR = ['Fuel', 'Service', 'Repair', 'Parts', 'Insurance', 'Test & License', 'Parking', 'Tolls', 'Wash', 'Accessories', 'Other'];
 const DEFAULT_ACCOUNTS = ['Beinleumi', 'Amex', 'Cash'];
@@ -203,8 +217,9 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 let db = load('axel.db', {});
 TABLES.forEach(t => { db[t] = Array.isArray(db[t]) ? db[t] : []; });
 let queue = load('axel.queue', []);
-let settings = Object.assign({ url: '', token: '', lastAccount: 'Cash' }, load('axel.settings', {}));
-let meta = Object.assign({ lastSync: null, lastError: null }, load('axel.meta', {}));
+let settings = Object.assign({ url: '', token: '', lastAccount: 'Cash', autoCat: true }, load('axel.settings', {}));
+let meta = Object.assign({ lastSync: null, lastError: null, serverTables: null }, load('axel.meta', {}));
+let autoLog = load('axel.auto', {});   // transactions Axel categorized by itself: id → { label, source, matched, reviewed }
 const state = { tab: 'home', month: today().slice(0, 7), type: 'all', account: '', q: '', vehicle: null };
 
 function normalize(table, r) {
@@ -247,22 +262,28 @@ async function sync(manual) {
   if (!settings.url || !settings.token) { if (manual) { toast('Connect your Google Sheet first'); openSync(); } updateSyncUI(); return; }
   if (syncing) { scheduleSync(1500); return; }
   syncing = true; updateSyncUI();
-  const ops = queue.slice();
+  // Investment tables only go up once the Google Sheet script knows them (after the script update).
+  const known = meta.serverTables;
+  const ops = queue.filter(op => CORE_TABLES.includes(op.table) || (known && known.includes(op.table)));
   try {
     const res = await fetch(settings.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ token: settings.token, ops }) });
     const j = await res.json();
     if (!j.ok) throw new Error(j.error || 'Sync failed');
-    queue.splice(0, ops.length);
+    const sent = new Set(ops);
+    queue = queue.filter(op => !sent.has(op));
+    meta.serverTables = Object.keys(j.data || {});
     const fresh = {};
-    TABLES.forEach(t => { fresh[t] = (j.data[t] || []).map(r => normalize(t, r)); });
+    TABLES.forEach(t => { fresh[t] = t in j.data ? (j.data[t] || []).map(r => normalize(t, r)) : db[t]; });
     db = fresh;
     queue.forEach(applyLocal);            // changes made while the request was in flight
     meta.lastSync = new Date().toISOString(); meta.lastError = null;
     persist();
     runRecurring();
+    autoCategorize();
     render();
     if (manual) toast('Synced ✓');
+    if (queue.some(op => meta.serverTables.includes(op.table))) scheduleSync(500);
   } catch (e) {
     meta.lastError = String(e && e.message || e); persist();
     if (manual) toast('Sync failed: ' + meta.lastError);
@@ -370,7 +391,7 @@ function txItem(t) {
   const isNew = isBank(t) && !t.category && t.type !== 'transfer';
   return `<li class="item" data-act="edit" data-id="${esc(t.id)}"><div class="ic">${esc(txIcon(t))}</div>
     <div class="grow"><div class="t1">${esc(txTitle(t))}</div><div class="t2">${esc(sub)}</div></div>
-    ${isNew ? '<span class="pill new">New</span>' : ''}
+    ${isNew ? '<span class="pill new">New</span>' : (autoLog[t.id] && !autoLog[t.id].reviewed ? '<span class="pill auto">Auto</span>' : '')}
     <div class="amt ${t.type}">${t.type === 'income' ? '+' : ''}${money2(t.amount)}</div></li>`;
 }
 
@@ -396,6 +417,7 @@ function viewHome() {
   <div class="card"><h2>Net this month</h2><div class="big ${net < 0 ? 'neg' : ''}">${money(net)}</div>
     <div class="row2"><div class="stat"><small>Income</small><b class="pos">${money(inc)}</b></div>
     <div class="stat"><small>Expenses</small><b>${money(exp)}</b></div></div></div>
+  ${invDueList().length ? `<button class="banner" data-act="tab" data-tab="invest" style="background:var(--warn-soft)"><span class="n" style="background:var(--warn)">${invDueList().length}</span><span class="grow"><b>Investments to update</b><br><span class="muted">${esc(invDueList().map(a => a.name).join(', '))}</span></span>›</button>` : ''}
   ${nInbox ? `<button class="banner" data-act="inbox"><span class="n">${nInbox}</span><span class="grow"><b>New from bank & Amex</b><br><span class="muted">Tap to categorize</span></span>›</button>` : ''}
   ${alerts.length ? `<div class="card"><h2>Car service</h2><ul class="list">${alerts.slice(0, 5).map(({ m, s }) => {
     const v = vehicleById(m.vehicleId);
@@ -489,6 +511,7 @@ function viewMore() {
     ${row('importfile', '📄', 'Import Amex file', 'Monthly Excel from the Amex website')}
     ${row('budgets', '🎯', 'Monthly budgets', db.Budgets.length + ' set')}
     ${row('recurring', '🔁', 'Recurring entries', db.Recurring.filter(r => r.active !== false).length + ' active')}
+    ${row('autocat', '🤖', 'Automatic categories', settings.autoCat !== false ? 'On · ' + Object.values(autoLog).filter(a => !a.reviewed).length + ' to review' : 'Off')}
     ${row('rules', '🧠', 'Learned categories', db.Rules.length + ' businesses remembered')}
     ${row('vehicles', '🚙', 'Vehicles', db.Vehicles.length + ' vehicles')}
     ${row('export', '📤', 'Export & backup', 'CSV for Excel, JSON backup')}
@@ -498,13 +521,13 @@ function viewMore() {
 }
 
 function render() {
-  const views = { home: viewHome, money: viewMoney, car: viewCar, more: viewMore };
-  const titles = { home: 'Axel', money: 'Money', car: 'Car', more: 'More' };
+  const views = { home: viewHome, money: viewMoney, car: viewCar, invest: viewInvest, more: viewMore };
+  const titles = { home: 'Axel', money: 'Money', car: 'Car', invest: 'Investments', more: 'More' };
   const y = window.scrollY;
   $('#view').innerHTML = views[state.tab]();
   $('#title').textContent = titles[state.tab];
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
-  $('#fab').style.display = state.tab === 'more' ? 'none' : '';
+  $('#fab').style.display = state.tab === 'more' || state.tab === 'invest' ? 'none' : '';
   window.scrollTo(0, y);
   updateSyncUI();
   if (sheetRefresh) sheetRefresh();
@@ -527,6 +550,17 @@ function openTx(t, opts = {}) {
   draft = t ? { ...t } : { id: uid(), date: today(), type: 'expense', amount: null, category: '', account: settings.lastAccount || 'Cash', source: 'manual' };
   draft._editing = existing; draft._remember = true; draft._done = []; draft._inbox = !!opts.inbox;
   draft._kind = opts.kind || (draft.vehicleId ? 'car' : (draft.type || 'expense'));
+  draft._auto = existing && autoLog[draft.id] && !autoLog[draft.id].reviewed ? autoLog[draft.id] : null;
+  draft._review = !!opts.review;
+  if (draft._inbox && !draft.category) {
+    const r = suggestFor(draft);
+    if (r && r.confidence > 0 && r.category !== 'Other') {
+      draft._suggest = r;
+      draft._kind = r.kind === 'car' && !db.Vehicles.length ? 'expense' : r.kind;
+      draft.category = r.kind === 'car' && !db.Vehicles.length ? 'Transport' : r.category;
+      if (r.kind === 'car' && r.vehicleId && vehicleById(r.vehicleId)) draft.vehicleId = r.vehicleId;
+    }
+  }
   if (draft._kind === 'car') prepCar();
   sheetRefresh = null;
   $('#sheetBody').innerHTML = txFormHTML();
@@ -548,6 +582,8 @@ function txFormHTML() {
   return `<form data-form="tx" autocomplete="off">${head(d._editing ? (d._inbox ? 'Categorize' : 'Edit entry') : 'New entry')}
   <div class="seg">${kinds.map(([v, l]) => `<button type="button" class="${k === v ? 'on' : ''}" data-act="kind" data-k="${v}">${l}</button>`).join('')}</div>
   ${d.merchant ? `<div class="note"><b>${esc(d.merchant)}</b><br>${esc(d.account || '')} · ${fmtDate(d.date)}${d.bankCategory ? ' · bank says: ' + esc(d.bankCategory) : ''}</div>` : ''}
+  ${d._suggest ? `<div class="suggest">🤖<span class="grow">Axel suggests <b>${esc(d._suggest.category)}</b> · ${esc(reasonText(d._suggest))}. Change it below if it's wrong.</span></div>` : ''}
+  ${d._auto ? `<div class="suggest">🤖<span class="grow">Axel chose <b>${esc(d.category || 'Transfer')}</b> by itself · ${esc(reasonText(d._auto))}. Tap <b>No change</b> if it's right.</span></div>` : ''}
   <label class="field"><span>Amount (₪)</span><input class="amount" id="amount" name="amount" inputmode="decimal" placeholder="0" value="${d.amount ?? ''}"></label>
   ${k === 'car' ? (db.Vehicles.length ? `<label class="field"><span>Vehicle</span><select name="vehicleId">${db.Vehicles.map(v => opt(v.id, v.name, d.vehicleId)).join('')}</select></label>`
     : `<div class="note">No vehicles yet. <a href="#" data-act="vehicle">Add one</a> to log car expenses.</div>`) : ''}
@@ -562,6 +598,7 @@ function txFormHTML() {
   ${showDone ? `<div class="field"><span>Mark service as done</span>${maint.map(m => `<label class="check"><input type="checkbox" name="_done" value="${esc(m.id)}" ${d._done.includes(m.id) ? 'checked' : ''}> ${esc(m.name)}</label>`).join('')}</div>` : ''}
   <label class="field"><span>Note</span><input name="note" value="${esc(d.note || '')}" placeholder="Optional"></label>
   ${d.merchant && merchantKey(d.merchant) ? `<label class="check"><input type="checkbox" name="_remember" ${d._remember ? 'checked' : ''}> Always use this for “${esc(d.merchant.slice(0, 32))}”</label>` : ''}
+  ${d._suggest || d._auto ? `<div class="btnrow"><button type="button" class="btn ghost" data-act="nochange">✓ No change</button></div>` : ''}
   <div class="btnrow">${d._editing ? '<button type="button" class="btn danger" data-act="deltx" style="flex:0 0 30%">Delete</button>' : ''}<button class="btn" type="submit">Save</button></div>
   </form>`;
 }
@@ -607,8 +644,10 @@ function saveTx() {
     }
   }
   if (!isBank(d) && row.account) { settings.lastAccount = row.account; save('axel.settings', settings); }
-  const fromInbox = d._inbox;
+  if (autoLog[d.id]) { autoLog[d.id].reviewed = true; save('axel.auto', autoLog); }
+  const fromInbox = d._inbox, fromReview = d._review;
   closeSheet(); commit(ops);
+  if (fromReview) { nextReview(); return; }
   const left = ops.filter(o => o.table === 'Transactions').length;
   toast(left > 1 ? `Saved · ${left - 1} more from this business categorized` : 'Saved');
   if (fromInbox && inbox().length) openTx(inbox()[0], { inbox: true });
@@ -619,7 +658,8 @@ function openInbox() {
   const html = () => { const list = inbox(); return head('Bank & Amex inbox') + (list.length
     ? `<p class="hint">Pick a category once per business — Axel remembers it for next time.</p><ul class="list">${list.map(txItem).join('')}</ul>
        <div class="btnrow"><button class="btn" data-act="inboxgo">Start categorizing</button></div>`
-    : `<div class="empty"><b>All done 🎉</b>Imported Amex transactions that need a category will appear here.</div>`); };
+    : `<div class="empty"><b>All done 🎉</b>Imported Amex transactions that need a category will appear here.</div>`) +
+    (autoReviewList().length ? `<div class="btnrow"><button class="btn ghost" data-act="autoreview">Check ${autoReviewList().length} that Axel categorized by itself</button></div>` : ''); };
   openSheet(html(), () => { $('#sheetBody').innerHTML = html(); });
 }
 
@@ -885,7 +925,7 @@ function readCsv(text) {
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
-    else if (ch === '"') q = true;
+    else if (ch === '"' && cur === '') q = true;
     else if (ch === delim) { row.push(cur); cur = ''; }
     else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
     else cur += ch;
@@ -1008,8 +1048,369 @@ function doImport() {
   });
   const auto = ops.filter(o => o.row.category).length;
   closeSheet(); commit(ops);
-  toast(`Imported ${ops.length}` + (auto ? ` · ${auto} auto-categorized` : ''));
+  const smart = autoCategorize(true);
+  toast(`Imported ${ops.length}` + (auto + smart ? ` · ${auto + smart} auto-categorized` : ''));
   if (inbox().length) setTimeout(openInbox, 400);
+}
+
+/* ============================== Automatic categories ============================== */
+// Uses categorizer.js: your rules → your history → built-in Hebrew/English list of businesses.
+const txLabel = t => (t.vehicleId ? 'car' : t.type) + ':' + (t.type === 'transfer' ? (t.category || 'Transfer') : t.category) + (t.vehicleId ? '@' + t.vehicleId : '');
+let catCtxCache = null, catCtxKey = '';
+function catCtx() {
+  const key = db.Transactions.length + '|' + db.Rules.length + '|' + Object.keys(autoLog).length;
+  if (catCtxCache && key === catCtxKey) return catCtxCache;
+  const history = db.Transactions.filter(t => t.category && (t.merchant || t.note) && !(autoLog[t.id] && !autoLog[t.id].reviewed))
+    .map(t => ({ description: t.merchant || t.note, category: txLabel(t) }));
+  const rules = db.Rules.filter(r => r.match && (r.category || r.type === 'transfer'))
+    .map(r => ({ match: r.match, category: (r.vehicleId ? 'car' : (r.type || 'expense')) + ':' + (r.type === 'transfer' ? (r.category || 'Transfer') : r.category) + (r.vehicleId ? '@' + r.vehicleId : '') }));
+  catCtxCache = { model: AxelCategorizer.train(history), rules };
+  catCtxKey = key;
+  return catCtxCache;
+}
+function suggestFor(t) {
+  if (typeof AxelCategorizer === 'undefined') return null;
+  const cur = (String(t.note || '').match(/\b(USD|EUR|GBP|VND|THB|JPY|CHF)\b|[$€£]/) || [])[0];
+  return AxelCategorizer.categorize({ description: t.merchant || t.note || '', memo: t.merchant ? t.note : '',
+    direction: t.type === 'income' ? 'in' : 'out', providerCategory: t.bankCategory || '',
+    currency: cur ? ({ $: 'USD', '€': 'EUR', '£': 'GBP' }[cur] || cur) : '' }, catCtx());
+}
+function reasonText(r) {
+  return ({ rule: 'a business you taught it', history: 'like your past purchases there', dictionary: 'recognized “' + (r.matched || '') + '”',
+    provider: "from the card company's category", currency: 'paid abroad', direction: 'money coming in' })[r.source] || 'best guess';
+}
+// Turns a suggestion into the fields of a transaction. Returns null if it can't be applied safely.
+function applySuggestion(t, r) {
+  const row = { ...t };
+  if (r.kind === 'car') {
+    if (!db.Vehicles.length) { row.type = 'expense'; row.category = 'Transport'; row.vehicleId = null; row.vehicle = null; return row; }
+    const v = (r.vehicleId && vehicleById(r.vehicleId)) || (db.Vehicles.length === 1 ? db.Vehicles[0] : null);
+    if (!v) return null;                       // several cars and no history: ask instead
+    row.type = 'expense'; row.vehicleId = v.id; row.vehicle = v.name;
+  } else { row.type = r.kind; row.vehicleId = null; row.vehicle = null; }
+  row.category = r.category;
+  return row;
+}
+// Categorizes confident inbox items by itself. Returns how many it did.
+function autoCategorize(quiet) {
+  if (settings.autoCat === false || typeof AxelCategorizer === 'undefined') return 0;
+  const list = inbox(); if (!list.length) return 0;
+  const ops = [];
+  list.forEach(t => {
+    const r = suggestFor(t);
+    if (!r || !r.confident) return;
+    const row = applySuggestion(t, r); if (!row) return;
+    ops.push(put('Transactions', row));
+    autoLog[t.id] = { label: r.label, source: r.source, matched: r.matched, at: today() };
+  });
+  if (!ops.length) return 0;
+  // keep the review list short: forget reviewed entries older than ~3 months
+  const cutoff = isoOf(new Date(Date.now() - 90 * 864e5));
+  Object.keys(autoLog).forEach(id => { if (autoLog[id].reviewed && autoLog[id].at < cutoff) delete autoLog[id]; });
+  save('axel.auto', autoLog);
+  commit(ops, { silent: true });
+  if (!quiet) toast(`🤖 Axel categorized ${ops.length} new transaction${ops.length > 1 ? 's' : ''}`);
+  return ops.length;
+}
+const autoReviewList = () => db.Transactions.filter(t => autoLog[t.id] && !autoLog[t.id].reviewed).sort((a, b) => b.date.localeCompare(a.date));
+function nextReview() { const l = autoReviewList(); if (l.length) openTx(l[0], { review: true }); else { closeSheet(); toast('All checked ✓'); } }
+function openAutoCat() {
+  const html = () => { const list = autoReviewList(); return head('Automatic categories') +
+    `<label class="check"><input type="checkbox" id="autoCatToggle" ${settings.autoCat !== false ? 'checked' : ''}> Let Axel categorize new bank & Amex transactions by itself</label>
+     <p class="hint">Axel reads the business name, in Hebrew or English, and uses your rules, your past choices and a built-in list of Israeli businesses. When it isn't sure, the transaction waits in the inbox with a suggestion.</p>` +
+    (list.length ? `<p class="hint"><b>${list.length}</b> categorized by itself. Tap one to check it, and tap <b>No change</b> if it's right.</p>
+      <ul class="list">${list.slice(0, 40).map(txItem).join('')}</ul>
+      <div class="btnrow"><button class="btn" data-act="autoreview">Check them one by one</button></div>
+      <div class="btnrow"><button class="btn ghost" data-act="autook">All correct · No change</button></div>`
+      : '<div class="empty">Nothing to check right now.</div>'); };
+  openSheet(html(), () => { $('#sheetBody').innerHTML = html(); });
+}
+
+/* ============================== Investments ============================== */
+const INV_KINDS = {
+  ibkr: { label: 'Interactive Brokers', icon: '🌎', remind: 0 },
+  broker: { label: 'Israeli broker / bank', icon: '🏦', remind: 30 },
+  pension: { label: 'Pension / gemel / hishtalmut', icon: '🧓', remind: 90 },
+  deal: { label: 'Deal / loan', icon: '🤝', remind: 0 },
+  other: { label: 'Other', icon: '📦', remind: 0 } };
+const REMIND_OPTS = [[0, 'Off'], [30, 'Every month'], [90, 'Every 3 months'], [182, 'Every 6 months'], [365, 'Every year']];
+const daysBetween = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 864e5);
+const fxRate = c => { if (!c || c === 'ILS') return 1; const r = db.Fx.find(x => x.id === c); return r && r.rate ? r.rate : null; };
+const holdingILS = h => h.valueILS != null ? h.valueILS : (h.value != null && fxRate(h.currency) ? h.value * fxRate(h.currency) : 0);
+const invAccounts = () => db.InvAccounts.filter(a => a.status !== 'closed').sort((a, b) => invValue(b) - invValue(a));
+const accHoldings = id => db.Holdings.filter(h => h.accountId === id).sort((a, b) => holdingILS(b) - holdingILS(a));
+const lastUpdate = a => [a.lastReport, a.lastConfirmed].filter(Boolean).sort().pop() || null;
+function dealValue(a, day = today()) {
+  const p = a.principal || 0, rate = a.rate || 0;
+  if (!p || !a.startDate) return p;
+  const end = a.endDate && a.endDate < day ? a.endDate : day;
+  return p * (1 + rate / 100 * Math.max(0, daysBetween(a.startDate, end)) / 365.25);
+}
+function invValue(a) { return a.kind === 'deal' ? dealValue(a) : sum(accHoldings(a.id), holdingILS); }
+function invDue(a) {
+  if (!(a.remindDays > 0) || a.status === 'closed' || a.kind === 'ibkr') return false;
+  const l = lastUpdate(a); return !l || daysBetween(l, today()) >= a.remindDays;
+}
+const invDueList = () => db.InvAccounts.filter(invDue);
+function invStatusText(a) {
+  const l = lastUpdate(a);
+  if (a.kind === 'ibkr') return l ? 'Automatic · synced ' + (l === today() ? 'today' : fmtDate(l)) : 'Automatic · waiting for first sync';
+  if (a.kind === 'deal') return (a.rate ? a.rate + '% a year' : 'Deal') + (a.endDate ? ' · until ' + fmtDate(a.endDate) : '');
+  if (invDue(a)) return 'Update due' + (l ? ' · last ' + fmtDate(l) : '');
+  return l ? 'Updated ' + fmtDate(l) : 'No report yet';
+}
+function sparkline(points) {
+  if (points.length < 2) return '';
+  const vals = points.map(p => p.valueILS), min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+  const xy = vals.map((v, i) => [(i / (vals.length - 1)) * 100, 46 - ((v - min) / span) * 40]);
+  const line = xy.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ');
+  return `<svg class="spark" viewBox="0 0 100 50" preserveAspectRatio="none"><path d="M0,50 L${line.replace(/ /g, ' L')} L100,50 Z"/><polyline points="${line}"/></svg>`;
+}
+async function investApi(action, extra = {}) {
+  if (!settings.url || !settings.token) throw new Error('Connect your Google Sheet first (More → Google Sheet sync)');
+  const res = await fetch(settings.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ token: settings.token, action, ...extra }) });
+  const j = await res.json();
+  if (!j.ok) throw new Error(/ops|Unknown/i.test(j.error || '') ? 'Update the Google Sheet script first (see the setup guide)' : (j.error || 'Failed'));
+  return j;
+}
+
+function viewInvest() {
+  const accs = invAccounts();
+  const due = invDueList();
+  const total = sum(accs, invValue);
+  const hist = db.InvHistory.filter(h => h.accountId === 'total').sort((a, b) => a.date.localeCompare(b.date)).slice(-120);
+  // Change over the last month, per account (so adding a new account doesn't count as a gain).
+  let change = null;
+  accs.forEach(a => {
+    const past = db.InvHistory.filter(h => h.accountId === a.id && daysBetween(h.date, today()) >= 28).sort((x, y) => y.date.localeCompare(x.date))[0];
+    if (past && past.valueILS != null) change = (change || 0) + invValue(a) - past.valueILS;
+  });
+  const usd = fxRate('USD');
+  const fxAt = (db.Fx.find(x => x.id === 'USD') || {}).updatedAt;
+  const top = db.Holdings.filter(h => accs.some(a => a.id === h.accountId) && h.symbol !== 'CASH' && h.priceSource !== 'manual').sort((a, b) => holdingILS(b) - holdingILS(a)).slice(0, 6);
+  const byKind = {}; accs.forEach(a => { byKind[a.kind] = (byKind[a.kind] || 0) + invValue(a); });
+
+  if (!db.InvAccounts.length) return `<div class="card empty"><b>Track all your investments in one place</b>
+    Interactive Brokers syncs by itself every day. For Israeli brokers, pension, gemel and hishtalmut you send Axel a report and it reads your holdings. Prices update live from Google Finance.
+    <div class="btnrow"><button class="btn" data-act="invacc">+ Add an investment account</button></div></div>
+    ${!settings.url ? '<div class="note">Connect your Google Sheet in More first — live prices and IBKR sync run there.</div>' : ''}`;
+
+  return `${due.map(a => `<div class="duecard"><b>Time to update ${esc(a.name)}</b>
+      <span class="muted">${lastUpdate(a) ? 'Last update ' + daysBetween(lastUpdate(a), today()) + ' days ago' : 'No report yet'}. Send a new report, or tap No change if nothing changed.</span>
+      <div class="btnrow"><button class="btn small" data-act="invimport" data-id="${esc(a.id)}">Import report</button>
+      <button class="btn small ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div></div>`).join('')}
+  <div class="card"><h2>Total value <button data-act="invrefresh">↻ Refresh</button></h2><div class="big">${money(total)}</div>
+    ${change != null ? `<div class="${change < 0 ? 'neg' : 'pos'}" style="font-weight:600">${change >= 0 ? '+' : ''}${money(change)} in the last month</div>` : ''}
+    ${sparkline(hist)}
+    <p class="hint">${usd ? '$1 = ₪' + usd.toFixed(3) + ' · ' : ''}${fxAt ? 'prices updated ' + new Date(fxAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Live prices start after the Sheet script update'}</p></div>
+  <div class="card"><h2>Accounts <button data-act="invacc">+ Add</button></h2><ul class="list">${accs.map(a => `<li class="item" data-act="invopen" data-id="${esc(a.id)}">
+      <div class="ic">${INV_KINDS[a.kind] ? INV_KINDS[a.kind].icon : '📦'}</div><div class="grow"><div class="t1">${esc(a.name)}</div>
+      <div class="t2">${esc(invStatusText(a))}</div></div>${invDue(a) ? '<span class="pill soon">Due</span>' : ''}<div class="amt">${money(invValue(a))}</div></li>`).join('')}</ul>
+    <div class="btnrow"><button class="btn ghost" data-act="invimport">📄 Import a report</button></div></div>
+  ${Object.keys(byKind).length > 1 ? `<div class="card"><h2>Split</h2>${Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="barrow">
+      <div class="lbl"><span>${INV_KINDS[k] ? INV_KINDS[k].icon + ' ' + INV_KINDS[k].label : esc(k)}</span><span class="muted">${money(v)} · ${total ? Math.round(v / total * 100) : 0}%</span></div>
+      <div class="bar"><i style="width:${total ? v / total * 100 : 0}%"></i></div></div>`).join('')}</div>` : ''}
+  ${top.length ? `<div class="card"><h2>Biggest holdings</h2><ul class="list">${top.map(holdingItem).join('')}</ul></div>` : ''}
+  ${db.InvAccounts.some(a => a.status === 'closed') ? `<p class="hint" style="text-align:center"><a href="#" data-act="invclosed">Show closed accounts</a></p>` : ''}`;
+}
+function holdingItem(h) {
+  const qty = h.quantity != null && h.price != null ? `${+h.quantity.toFixed(4)} × ${h.price.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${h.currency || ''}` : (h.currency && h.currency !== 'ILS' && h.value != null ? h.value.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ' + h.currency : '');
+  const src = h.priceSource === 'google' ? 'live' : h.priceSource === 'ibkr' ? 'IBKR' : h.priceSource === 'manual' ? 'typed in' : 'report';
+  return `<li class="item"><div class="grow"><div class="t1">${esc(h.name || h.symbol)}</div><div class="t2">${esc([h.symbol && h.symbol !== h.name ? h.symbol : '', qty, src].filter(Boolean).join(' · '))}</div></div>
+    <div class="amt">${money(holdingILS(h))}</div></li>`;
+}
+
+function openInvAccount(id) {
+  const a = db.InvAccounts.find(x => x.id === id); if (!a) return;
+  const hs = accHoldings(a.id);
+  const html = () => `${head(esc(a.name))}
+    <div class="big">${money(invValue(a))}</div><p class="hint">${esc((INV_KINDS[a.kind] || {}).label || '')} · ${esc(invStatusText(a))}</p>
+    ${a.kind === 'deal' ? `<div class="note">${money(a.principal || 0)} at ${a.rate || 0}% a year from ${fmtDate(a.startDate)}${a.endDate ? ' to ' + fmtDate(a.endDate) : ''}. Value = amount + interest earned so far.</div>` : ''}
+    ${a.kind === 'ibkr' ? `<div class="btnrow"><button class="btn ghost" data-act="ibkr">Connection</button><button class="btn ghost" data-act="invrefresh">↻ Sync now</button></div>` : ''}
+    ${a.kind !== 'ibkr' && a.kind !== 'deal' ? `<div class="btnrow"><button class="btn" data-act="invimport" data-id="${esc(a.id)}">Import report</button><button class="btn ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div>` : ''}
+    ${hs.length ? `<ul class="list" style="margin-top:12px">${hs.map(holdingItem).join('')}</ul>` : (a.kind === 'deal' ? '' : '<div class="empty">No holdings yet.</div>')}
+    <div class="btnrow"><button class="btn ghost" data-act="invacc" data-id="${esc(a.id)}">Edit account</button></div>`;
+  openSheet(html(), () => { if (db.InvAccounts.some(x => x.id === id)) $('#sheetBody').innerHTML = html(); });
+}
+function openInvAccountForm(id, kind) {
+  const a = db.InvAccounts.find(x => x.id === id) || { kind: kind || 'broker', status: 'active' };
+  const k = a.kind;
+  const manual = db.Holdings.find(h => h.id === (a.id || '') + ':manual');
+  openSheet(`<form data-form="invacc" data-id="${esc(a.id || '')}">${head(a.id ? 'Edit account' : 'New investment account')}
+    ${a.id ? '' : `<div class="seg" style="grid-auto-flow:row;grid-template-columns:1fr 1fr">${Object.entries(INV_KINDS).map(([v, o]) =>
+      `<button type="button" class="${k === v ? 'on' : ''}" data-act="invkind" data-k="${v}">${o.icon} ${o.label}</button>`).join('')}</div>`}
+    <input type="hidden" name="kind" value="${esc(k)}">
+    ${k === 'ibkr' && !a.id ? `<div class="note">Interactive Brokers connects by itself. Save, then follow the steps to connect.</div>` : ''}
+    <label class="field"><span>Name</span><input name="name" value="${esc(a.name || (k === 'ibkr' ? 'Interactive Brokers' : ''))}" placeholder="${k === 'pension' ? 'e.g. Keren hishtalmut – Altshuler' : k === 'deal' ? 'e.g. Trado deal #2' : 'e.g. Beinleumi trading'}"></label>
+    ${k === 'deal' ? `<div class="grid2"><label class="field"><span>Amount (₪)</span><input name="principal" inputmode="decimal" value="${a.principal ?? ''}"></label>
+      <label class="field"><span>Yearly interest %</span><input name="rate" inputmode="decimal" value="${a.rate ?? ''}"></label></div>
+      <div class="grid2"><label class="field"><span>Start</span><input type="date" name="startDate" value="${esc(a.startDate || today())}"></label>
+      <label class="field"><span>End (optional)</span><input type="date" name="endDate" value="${esc(a.endDate || '')}"></label></div>` : ''}
+    ${k !== 'ibkr' && k !== 'deal' ? `<label class="field"><span>Remind me to send a report</span><select name="remindDays">${REMIND_OPTS.map(([v, l]) =>
+        opt(v, l, a.id ? (a.remindDays || 0) : INV_KINDS[k].remind)).join('')}</select></label>
+      <label class="field"><span>Or type the current total value (₪) — optional</span><input name="manualValue" inputmode="decimal" value="${manual ? manual.value : ''}" placeholder="Only if you don't import a report"></label>` : ''}
+    <label class="field"><span>Note</span><input name="note" value="${esc(a.note || '')}" placeholder="Optional"></label>
+    ${a.id ? `<label class="check"><input type="checkbox" name="closed" ${a.status === 'closed' ? 'checked' : ''}> Closed / repaid (hide from the total)</label>` : ''}
+    <div class="btnrow">${a.id ? `<button type="button" class="btn danger" data-act="delinvacc" data-id="${esc(a.id)}" style="flex:0 0 30%">Delete</button>` : ''}<button class="btn">Save</button></div></form>`);
+}
+function saveInvAccount(f, form) {
+  const old = db.InvAccounts.find(x => x.id === form.dataset.id);
+  const kind = f.get('kind');
+  const a = { ...(old || { id: kind === 'ibkr' ? 'ibkr' : uid(), status: 'active' }), kind, name: (f.get('name') || '').trim() || INV_KINDS[kind].label,
+    provider: (old && old.provider) || '', note: (f.get('note') || '').trim() };
+  if (kind === 'ibkr' && !old && db.InvAccounts.some(x => x.id === 'ibkr')) return toast('Interactive Brokers is already added');
+  if (kind === 'deal') {
+    a.principal = parseNum(f.get('principal')); a.rate = parseNum(f.get('rate')) || 0;
+    a.startDate = f.get('startDate') || today(); a.endDate = f.get('endDate') || null; a.remindDays = 0;
+    if (!a.principal) return toast('Enter the amount');
+  } else if (kind !== 'ibkr') a.remindDays = parseNum(f.get('remindDays')) || 0;
+  else a.remindDays = 0;
+  if (old) a.status = f.get('closed') ? 'closed' : 'active';
+  const ops = [put('InvAccounts', a)];
+  const mv = f.get('manualValue') != null ? parseNum(f.get('manualValue')) : null;
+  const manualId = a.id + ':manual';
+  if (mv) { ops.push(put('Holdings', { id: manualId, accountId: a.id, symbol: '', ticker: '', name: 'Total value (typed in)', quantity: null, price: null,
+      currency: 'ILS', value: mv, valueILS: mv, costBasis: null, priceSource: 'manual', asOf: today(), priceAt: null }));
+    const prev = db.Holdings.find(h => h.id === manualId);
+    if (!prev || prev.value !== mv) a.lastReport = today();
+  } else if (db.Holdings.some(h => h.id === manualId) && f.get('manualValue') === '') ops.push(del('Holdings', manualId));
+  closeSheet(); commit(ops);
+  if (kind === 'ibkr' && !old) openIbkr(); else openInvAccount(a.id);
+}
+function invNoChange(id) {
+  const a = db.InvAccounts.find(x => x.id === id); if (!a) return;
+  commit([put('InvAccounts', { ...a, lastConfirmed: today() })]);
+  toast(a.remindDays ? `✓ Up to date · next reminder in ${a.remindDays >= 365 ? 'a year' : a.remindDays >= 182 ? '6 months' : a.remindDays >= 90 ? '3 months' : 'a month'}` : '✓ Marked as up to date');
+}
+
+/* ---------- Interactive Brokers connection ---------- */
+function openIbkr() {
+  openSheet(`<form data-form="ibkr">${head('Connect Interactive Brokers')}
+    <div class="note" id="ibkrStatus">Checking connection…</div>
+    <p class="hint">One-time setup on a computer, about 5 minutes. Read-only: this can see your positions but can't trade or move money.</p>
+    <ol class="steps">
+      <li>Log in to <b>IBKR Client Portal</b> → <b>Performance & Reports → Flex Queries</b>.</li>
+      <li>Under <b>Activity Flex Query</b> tap <b>+</b>. Name it <code>Axel</code>.</li>
+      <li>Add the section <b>Open Positions</b> (Options: <b>Summary</b>) and tick: Symbol, Description, Asset Class, Conid, Currency, Quantity, Mark Price, Position Value, Cost Basis Money.</li>
+      <li>Add the section <b>Cash Report</b> and tick: Currency, Ending Cash.</li>
+      <li>Format: <b>XML</b>. Period: <b>Last Business Day</b>. Save, and copy the <b>Query ID</b> number.</li>
+      <li>On the Flex Queries page open <b>Flex Web Service Configuration</b> (⚙️), turn it on, and copy the <b>Current Token</b>. Pick the longest expiry; when it expires, paste the new token here.</li>
+    </ol>
+    <label class="field"><span>Flex token</span><input name="flexToken" type="password" autocomplete="off"></label>
+    <label class="field"><span>Query ID</span><input name="queryId" inputmode="numeric" autocomplete="off"></label>
+    <div class="btnrow"><button class="btn" id="ibkrSaveBtn">Connect & sync</button></div>
+    <p class="hint">The token is kept in your Google Sheet's script settings, not on this phone. Axel syncs every morning.</p></form>`);
+  investApi('investStatus').then(j => {
+    const el = $('#ibkrStatus'); if (!el) return;
+    el.innerHTML = j.ibkr ? `✅ Connected${j.lastIbkr ? ' · last sync ' + new Date(j.lastIbkr).toLocaleString('en-GB') : ''}${j.ibkrError ? '<br><span style="color:var(--bad)">Last error: ' + esc(j.ibkrError) + '</span>' : ''}${j.scheduled ? '' : '<br>⚠️ Daily sync is not scheduled yet: run <b>setupInvestments</b> once in the Sheet script.'}`
+      : 'Not connected yet.';
+  }).catch(e => { const el = $('#ibkrStatus'); if (el) el.innerHTML = '<span style="color:var(--bad)">' + esc(e.message) + '</span>'; });
+}
+async function saveIbkr(f) {
+  const btn = $('#ibkrSaveBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Connecting… (up to a minute)'; }
+  try {
+    const j = await investApi('ibkrSave', { flexToken: f.get('flexToken').trim(), queryId: f.get('queryId').trim() });
+    closeSheet(); await sync(false); state.tab = 'invest'; render();
+    toast(`✓ Interactive Brokers connected · ${j.result ? j.result.positions : 0} positions`);
+  } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = 'Connect & sync'; } }
+}
+async function invRefresh() {
+  toast('Refreshing prices…');
+  try { const j = await investApi('investRefresh'); await sync(false); toast(j.ibkrError ? 'Prices updated · IBKR: ' + j.ibkrError : 'Prices updated ✓'); }
+  catch (e) { toast(e.message); }
+}
+
+/* ---------- Report import (Israeli broker, pension, gemel, hishtalmut) ---------- */
+function detectHoldHeader(texts) {
+  const f = re => texts.findIndex(t => re.test(t));
+  const fNot = (re, not) => texts.findIndex((t, i) => re.test(t) && !not.includes(i));
+  let name = f(/שם\s*(ה)?(נייר|ני"ע|ני״ע|מוצר|קופה|קרן|מסלול|תכנית|תוכנית|תיק)|^נייר|^תיאור|^security|description|instrument|^name$|product name|fund name|plan name/i);
+  if (name < 0) name = f(/^שם\b|^שם$/);
+  let value = f(/שווי|market value|^value|position value/i);
+  const valueIsWorth = value >= 0;
+  if (value < 0) value = f(/יתרת?\s*(ה)?(חיסכון|צבירה)|צבירה|סך\s*(ה)?חיסכון|סה"כ\s*חיסכון|נצבר|balance|^יתרה/i);
+  if (name < 0 || value < 0 || name === value) return null;
+  let qty = fNot(/^כמות|כמות\s*(נוכחית|ביחידות|בתיק)?$|quantity|^units$|^יחידות|^position$/i, [value]);
+  if (qty < 0 && valueIsWorth) qty = fNot(/^יתרה(\s*(ביחידות|נוכחית))?$/, [value]);
+  return { name, value, qty, valueText: texts[value],
+    num: fNot(/מס(פר|')?\s*(ה)?(נייר|ני"ע|ני״ע|קופה|קרן|חשבון|פוליסה)|מס\.?\s*נייר|isin|security (no|number|id)|^symbol|סימול/i, [name, value]),
+    type: fNot(/סוג\s*(ה)?(מוצר|קופה|קרן|חיסכון)|product type/i, [name, value]),
+    ccy: f(/מטבע|currency/i), cost: fNot(/עלות|cost/i, [value]) };
+}
+function toCcy(s) { s = String(s || ''); return /\$|usd|דולר/i.test(s) ? 'USD' : /€|eur|אירו|יורו/i.test(s) ? 'EUR' : /£|gbp|ליש/i.test(s) ? 'GBP' : 'ILS'; }
+function rowsToHoldings(rows, accountId) {
+  const out = {}; let map = null;
+  for (const raw of rows) {
+    const cells = Array.from(raw || [], c => c ?? ''); const texts = cells.map(c => String(c).trim());
+    if (!texts.some(Boolean)) continue;
+    const h = detectHoldHeader(texts); if (h) { map = h; continue; }
+    if (!map) continue;
+    let name = texts[map.name]; if (!name || /סה"כ|סה״כ|סך הכל|^total/i.test(name) || /סה"כ|סה״כ|^total/i.test(texts[0] || '')) continue;
+    const value = cellAmount(cells[map.value]); if (value == null || value === 0) continue;
+    if (map.type >= 0 && texts[map.type] && !name.includes(texts[map.type])) name += ' · ' + texts[map.type];
+    const num = map.num >= 0 ? texts[map.num] : '';
+    const qty = map.qty >= 0 ? cellAmount(cells[map.qty]) : null;
+    const ccy = /ש"ח|ש״ח|₪|שקל|ils|nis/i.test(map.valueText) ? 'ILS' : toCcy(map.ccy >= 0 ? texts[map.ccy] : '');
+    const id = accountId + ':' + (num || merchantKey(name) || hash53(name));
+    const ticker = /^[A-Z]{1,5}(\.[A-Z])?$/.test(num) && (ccy === 'USD' || toCcy(map.ccy >= 0 ? texts[map.ccy] : '') === 'USD') ? num : '';
+    if (out[id]) { out[id].value += value; if (qty) out[id].quantity = (out[id].quantity || 0) + qty; continue; }
+    out[id] = { id, accountId, symbol: num, ticker, name, quantity: qty || null, price: null, currency: ccy, value,
+      costBasis: map.cost >= 0 ? cellAmount(cells[map.cost]) : null, priceSource: 'report', asOf: today(), priceAt: null };
+  }
+  return Object.values(out).map(h => ({ ...h, price: h.quantity ? h.value / h.quantity : null,
+    valueILS: h.currency === 'ILS' ? h.value : (fxRate(h.currency) ? Math.round(h.value * fxRate(h.currency) * 100) / 100 : null) }));
+}
+let holdImport = null;
+function openInvImport(accountId) {
+  holdImport = { accountId: accountId || '', list: null };
+  const accs = db.InvAccounts.filter(a => a.kind !== 'ibkr' && a.kind !== 'deal' && a.status !== 'closed');
+  openSheet(`${head('Import a report')}
+    <label class="field"><span>Which account is this report for?</span><select id="holdAcc">${accs.map(a => opt(a.id, a.name, accountId || (accs[0] || {}).id)).join('')}
+      ${opt('__new_broker', '+ New Israeli broker / bank account', accs.length ? '' : '__new_broker')}${opt('__new_pension', '+ New pension / gemel / hishtalmut', '')}</select></label>
+    <div class="note"><b>Getting the file:</b><br>🏦 <b>Broker / bank:</b> on the website open your portfolio (תיק ניירות ערך / יתרות) and tap <b>Excel / ייצוא</b>.<br>
+      🧓 <b>Pension, gemel, hishtalmut:</b> the fund's Excel from its website, or the <b>Mislaka report</b> (swiftness.co.il) for all funds at once.</div>
+    <label class="btn" style="display:block;text-align:center">Choose file…<input type="file" id="holdFile" accept=".xlsx,.xls,.csv,.html,.htm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
+    <p class="hint">Axel replaces this account's holdings with what's in the file, so it always shows your latest position. PDF files can't be read, so use Excel or CSV.</p>
+    <div id="holdResult"></div>`);
+}
+async function handleHoldFile(file) {
+  const box = $('#holdResult'); box.innerHTML = '<p class="hint">Reading file…</p>';
+  try {
+    const sel = ($('#holdAcc') || {}).value || '';
+    const list = rowsToHoldings(await readCardFile(file), sel.startsWith('__new') ? '__NEW__' : sel);
+    if (!list.length) { box.innerHTML = `<div class="note" style="color:var(--bad)">Couldn't find holdings in this file. It needs columns like שם נייר / שווי (or Name / Value). Try the Excel export of your portfolio.</div>`; return; }
+    holdImport = { accountId: sel, list, file: file.name };
+    const total = sum(list, h => h.valueILS || 0);
+    box.innerHTML = `<div class="card" style="margin:12px 0 0"><div class="row2" style="margin-top:0"><div class="stat"><small>Holdings</small><b>${list.length}</b></div><div class="stat"><small>Total</small><b>${money(total)}</b></div></div>
+      ${sel.startsWith('__new') ? `<label class="field"><span>Name for the new account</span><input id="holdNewName" placeholder="${sel === '__new_pension' ? 'e.g. Keren hishtalmut' : 'e.g. Beinleumi trading'}"></label>` : ''}
+      <ul class="list">${list.slice(0, 8).map(holdingItem).join('')}</ul>${list.length > 8 ? `<p class="hint">…and ${list.length - 8} more</p>` : ''}
+      <div class="btnrow"><button class="btn" data-act="doholdimport">Save holdings</button></div></div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="note" style="color:var(--bad)">${e.message === 'OLD_XLS' ? 'This is an old-style .xls file. Open it in Excel and choose <b>Save As → Excel Workbook (.xlsx)</b> or <b>CSV UTF-8</b>, then import that.' : 'Could not read this file (' + esc(e.message) + ').'}</div>`;
+  }
+}
+function doHoldImport() {
+  if (!holdImport || !holdImport.list) return;
+  let accId = holdImport.accountId; const ops = [];
+  let acc = db.InvAccounts.find(a => a.id === accId);
+  if (!acc) {
+    const kind = accId === '__new_pension' ? 'pension' : 'broker';
+    acc = { id: uid(), kind, name: (($('#holdNewName') || {}).value || '').trim() || INV_KINDS[kind].label, status: 'active', remindDays: INV_KINDS[kind].remind };
+    accId = acc.id;
+  }
+  const list = holdImport.list.map(h => ({ ...h, accountId: accId, id: h.id.replace(/^[^:]*:/, accId + ':') }));
+  const keep = new Set(list.map(h => h.id));
+  db.Holdings.filter(h => h.accountId === accId && !keep.has(h.id)).forEach(h => ops.push(del('Holdings', h.id)));
+  list.forEach(h => ops.push(put('Holdings', h)));
+  ops.push(put('InvAccounts', { ...acc, lastReport: today() }));
+  ops.push(put('InvHistory', { id: today() + ':' + accId, date: today(), accountId: accId, valueILS: Math.round(sum(list, h => h.valueILS || 0)) }));
+  closeSheet(); state.tab = 'invest'; commit(ops);
+  toast(`✓ ${acc.name} updated · ${list.length} holdings`);
+}
+function openClosedAccounts() {
+  openSheet(head('Closed accounts') + `<ul class="list">${db.InvAccounts.filter(a => a.status === 'closed').map(a => `<li class="item" data-act="invacc" data-id="${esc(a.id)}">
+    <div class="ic">${(INV_KINDS[a.kind] || {}).icon || '📦'}</div><div class="grow"><div class="t1">${esc(a.name)}</div><div class="t2">${esc(invStatusText(a))}</div></div>›</li>`).join('')}</ul>`);
 }
 
 /* ============================== Events ============================== */
@@ -1052,6 +1453,26 @@ const ACTIONS = {
   doimport: () => doImport(),
   export: () => openExport(),
   csv: () => exportCSV(),
+  nochange: () => {
+    if (draft && draft._auto) { autoLog[draft.id].reviewed = true; save('axel.auto', autoLog); const rv = draft._review; closeSheet(); render(); toast('✓ Kept'); if (rv) nextReview(); }
+    else saveTx();
+  },
+  autocat: () => openAutoCat(),
+  autoreview: () => nextReview(),
+  autook: () => { autoReviewList().forEach(t => { autoLog[t.id].reviewed = true; }); save('axel.auto', autoLog); closeSheet(); render(); toast('✓ All kept'); },
+  invacc: d => openInvAccountForm(d.id),
+  invkind: d => openInvAccountForm(null, d.k),
+  invopen: d => openInvAccount(d.id),
+  invnochange: d => { invNoChange(d.id); if (!$('#sheet').classList.contains('hidden')) openInvAccount(d.id); },
+  invimport: d => openInvImport(d.id),
+  doholdimport: () => doHoldImport(),
+  invrefresh: () => invRefresh(),
+  invclosed: () => openClosedAccounts(),
+  ibkr: () => openIbkr(),
+  delinvacc: d => { const a = db.InvAccounts.find(x => x.id === d.id); if (!a || !confirm(`Delete ${a.name} and its holdings?`)) return;
+    closeSheet(); commit([del('InvAccounts', a.id), ...db.Holdings.filter(h => h.accountId === a.id).map(h => del('Holdings', h.id)),
+      ...db.InvHistory.filter(h => h.accountId === a.id).map(h => del('InvHistory', h.id))]);
+    if (a.kind === 'ibkr') investApi('ibkrRemove').catch(() => {}); },
   backup: () => { const data = {}; TABLES.forEach(t => data[t] = db[t]); shareOrDownload('axel-backup-' + today() + '.json', JSON.stringify(data, null, 1), 'application/json'); },
 };
 document.addEventListener('click', e => {
@@ -1061,7 +1482,7 @@ document.addEventListener('click', e => {
 });
 const FORMS = { tx: () => saveTx(), vehicle: saveVehicle, km: (f, form) => { const v = vehicleById(form.dataset.id), n = parseNum(f.get('km'));
     if (n == null) return toast('Enter km'); closeSheet(); commit([put('Vehicles', { ...v, currentKm: n })]); },
-  maint: saveMaint, budget: saveBudget, rec: saveRecurring, sync: saveSync };
+  maint: saveMaint, budget: saveBudget, rec: saveRecurring, sync: saveSync, invacc: saveInvAccount, ibkr: saveIbkr };
 document.addEventListener('submit', e => {
   const form = e.target; e.preventDefault();
   const fn = FORMS[form.dataset.form]; if (fn) fn(new FormData(form), form);
@@ -1070,6 +1491,8 @@ $('#sheetBody').addEventListener('input', e => { if (draft && e.target.closest('
 $('#sheetBody').addEventListener('change', e => {
   if (e.target.id === 'restore' && e.target.files[0]) return restore(e.target.files[0]);
   if (e.target.id === 'importFile' && e.target.files[0]) return handleImportFile(e.target.files[0]);
+  if (e.target.id === 'holdFile' && e.target.files[0]) return handleHoldFile(e.target.files[0]);
+  if (e.target.id === 'autoCatToggle') { settings.autoCat = e.target.checked; save('axel.settings', settings); if (settings.autoCat) autoCategorize(); render(); return; }
   if (draft && e.target.closest('form[data-form="tx"]')) txInput(e);
 });
 $('#view').addEventListener('input', e => { if (e.target.id === 'search') { state.q = e.target.value; $('#txList').innerHTML = txListHTML(); } });
@@ -1078,6 +1501,7 @@ window.addEventListener('online', () => sync(false));
 
 /* ============================== Start ============================== */
 runRecurring();
+autoCategorize();
 render();
 sync(false);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
