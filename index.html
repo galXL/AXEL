@@ -159,6 +159,7 @@ ol.steps{padding-left:20px;margin:8px 0;font-size:14px}ol.steps li{margin:6px 0}
 <div class="toast" id="toast"></div>
 
 <script src="categorizer.js"></script>
+<script src="carplans.js"></script>
 <script>
 'use strict';
 /* ============================== Constants ============================== */
@@ -171,7 +172,7 @@ const EXP = ['Groceries', 'Restaurants & Cafes', 'Housing', 'Bills & Utilities',
   'Entertainment', 'Subscriptions', 'Travel', 'Gifts', 'Education', 'Fees & Charges', 'Insurance', 'Other'];
 const INC = ['Salary', 'Bonus', 'Refund', 'Investments', 'Gift', 'Other'];
 const CAR = ['Fuel', 'Service', 'Repair', 'Parts', 'Insurance', 'Test & License', 'Parking', 'Tolls', 'Wash', 'Accessories', 'Other'];
-const DEFAULT_ACCOUNTS = ['Beinleumi', 'Amex', 'Cash'];
+const DEFAULT_ACCOUNTS = ['Beinleumi', 'Amex', 'Isracard', 'Cash'];
 const CAR_ALL = 'Car (all)';
 const EXTRA_CATS = {};   // categories created this session, before first use
 const EMOJI = { 'Groceries': '🛒', 'Restaurants & Cafes': '🍽️', 'Housing': '🏠', 'Bills & Utilities': '💡', 'Transport': '🚌',
@@ -281,7 +282,9 @@ async function sync(manual) {
     persist();
     runRecurring();
     autoCategorize();
+    markCardBills(true);
     render();
+    refreshCarsQuietly();
     if (manual) toast('Synced ✓');
     if (queue.some(op => meta.serverTables.includes(op.table))) scheduleSync(500);
   } catch (e) {
@@ -419,6 +422,7 @@ function viewHome() {
     <div class="stat"><small>Expenses</small><b>${money(exp)}</b></div></div></div>
   ${invDueList().length ? `<button class="banner" data-act="tab" data-tab="invest" style="background:var(--warn-soft)"><span class="n" style="background:var(--warn)">${invDueList().length}</span><span class="grow"><b>Investments to update</b><br><span class="muted">${esc(invDueList().map(a => a.name).join(', '))}</span></span>›</button>` : ''}
   ${nInbox ? `<button class="banner" data-act="inbox"><span class="n">${nInbox}</span><span class="grow"><b>New from bank & Amex</b><br><span class="muted">Tap to categorize</span></span>›</button>` : ''}
+  ${db.Vehicles.filter(v => (licenseState(v) || {}).level === 'overdue' || vehRecalls(v).length).map(v => `<button class="banner" data-act="pickveh" data-id="${esc(v.id)}" data-go="car" style="background:var(--bad-soft)"><span class="n" style="background:var(--bad)">!</span><span class="grow"><b>${esc(v.name)}</b><br><span class="muted">${(licenseState(v) || {}).level === 'overdue' ? 'License expired ' + fmtDate(v.testDue) : ''}${(licenseState(v) || {}).level === 'overdue' && vehRecalls(v).length ? ' · ' : ''}${vehRecalls(v).length ? vehRecalls(v).length + ' open recall(s)' : ''}</span></span>›</button>`).join('')}
   ${alerts.length ? `<div class="card"><h2>Car service</h2><ul class="list">${alerts.slice(0, 5).map(({ m, s }) => {
     const v = vehicleById(m.vehicleId);
     return `<li class="item" data-act="maint" data-id="${esc(m.id)}"><div class="ic">🔧</div><div class="grow"><div class="t1">${esc(m.name)}</div>
@@ -481,13 +485,18 @@ function viewCar() {
 
   return `<div class="chips">${db.Vehicles.map(x => `<button class="chip ${x.id === v.id ? 'on' : ''}" data-act="pickveh" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}
     <button class="chip" data-act="vehicle">+ Vehicle</button></div>
+  ${(() => { const lic = licenseState(v), rc = vehRecalls(v); return (lic && lic.level !== 'ok' ? `<div class="duecard"${lic.level === 'overdue' ? ' style="background:var(--bad-soft)"' : ''}><b>${lic.level === 'overdue' ? 'License expired on ' + fmtDate(lic.due) : 'Test & license due in ' + lic.days + ' days'}</b>
+      <span class="muted">${lic.level === 'overdue' ? 'According to the government registry. If you already renewed, it can take a few weeks to show.' : 'Valid until ' + fmtDate(lic.due) + '.'}</span></div>` : '') +
+    (rc.length ? `<div class="duecard"><b>⚠️ ${rc.length} open recall${rc.length > 1 ? 's' : ''}</b><span class="muted">${rc.map(r => esc(r.text)).join('<br>')}<br>Book it at the importer's service center (free).</span></div>` : ''); })()}
   <div class="card"><h2>${esc(v.name)}${v.plate ? ' · ' + esc(v.plate) : ''} <button data-act="vehicle" data-id="${esc(v.id)}">Edit</button></h2>
+    ${v.make ? `<div class="t2" style="margin:-4px 0 8px">${esc(carLine(v))}${v.tires ? ' · tires ' + esc(v.tires) : ''}</div>` : ''}
     <div class="kmrow"><div class="big">${km(v.currentKm)}</div><button class="btn small" data-act="km" data-id="${esc(v.id)}">Update km</button></div>
     <div class="row2"><div class="stat"><small>Spent in ${year}</small><b>${money(sum(yearTx, t => t.amount))}</b></div>
     <div class="stat"><small>Fuel economy</small><b>${fs.kmPerL ? fs.kmPerL.toFixed(1) + ' km/L' : '—'}</b>${fs.kmPerL ? `<small>${(100 / fs.kmPerL).toFixed(1)} L/100km</small>` : ''}</div></div></div>
-  <div class="card"><h2>Service intervals <button data-act="maint" data-veh="${esc(v.id)}">+ Add</button></h2>
+  <div class="card"><h2>Service intervals <span><button data-act="carlookup" data-id="${esc(v.id)}">${v.plan ? '🔎 Re-check' : '🔎 Exact plan by plate'}</button> · <button data-act="maint" data-veh="${esc(v.id)}">+ Add</button></span></h2>
+    ${!v.plan ? `<p class="hint">${v.plate ? 'Tap “Exact plan by plate” to load the service plan for this exact car from the government registry.' : 'Add the car number in Edit to load the exact service plan.'}</p>` : ''}
     ${maint.length ? `<ul class="list">${maint.map(({ m, s }) => `<li class="item" data-act="maint" data-id="${esc(m.id)}">
-      <div class="grow"><div class="t1">${esc(m.name)}</div><div class="t2">${esc(maintText(s))}</div>
+      <div class="grow"><div class="t1">${esc(m.name)}</div><div class="t2">${esc(maintText(s))}</div>${m.note ? `<div class="t2" style="font-size:12px">${esc(m.note)}</div>` : ''}
       ${s.never ? '' : `<div class="bar"><i class="${s.level}" style="width:${s.pct * 100}%"></i></div>`}</div>
       <span class="pill ${s.level}">${LEVEL_TXT[s.level]}</span>
       <button class="btn small ghost" data-act="done" data-id="${esc(m.id)}">Done</button></li>`).join('')}</ul>`
@@ -508,7 +517,7 @@ function viewMore() {
   <div class="card menu"><ul class="list">
     ${row('syncset', '☁️', 'Google Sheet sync', settings.url ? (meta.lastSync ? 'Last synced ' + new Date(meta.lastSync).toLocaleString('en-GB') : 'Connected') : 'Not connected — data stays on this device')}
     ${row('inbox', '📥', 'Bank & Amex inbox', inbox().length + ' to categorize')}
-    ${row('importfile', '📄', 'Import Amex file', 'Monthly Excel from the Amex website')}
+    ${row('importfile', '📄', 'Import card or bank file', 'Excel from Amex, Isracard or Beinleumi')}
     ${row('budgets', '🎯', 'Monthly budgets', db.Budgets.length + ' set')}
     ${row('recurring', '🔁', 'Recurring entries', db.Recurring.filter(r => r.active !== false).length + ' active')}
     ${row('autocat', '🤖', 'Automatic categories', settings.autoCat !== false ? 'On · ' + Object.values(autoLog).filter(a => !a.reviewed).length + ' to review' : 'Off')}
@@ -645,6 +654,7 @@ function saveTx() {
   }
   if (!isBank(d) && row.account) { settings.lastAccount = row.account; save('axel.settings', settings); }
   if (autoLog[d.id]) { autoLog[d.id].reviewed = true; save('axel.auto', autoLog); }
+  if (cardBillLog[d.id] === 'auto' && row.type !== 'transfer') { cardBillLog[d.id] = 'kept'; save('axel.cardbills', cardBillLog); }
   const fromInbox = d._inbox, fromReview = d._review;
   closeSheet(); commit(ops);
   if (fromReview) { nextReview(); return; }
@@ -668,11 +678,12 @@ function openVehicle(id) {
   const v = vehicleById(id) || {};
   openSheet(`<form data-form="vehicle" data-id="${esc(v.id || '')}">${head(v.id ? 'Edit vehicle' : 'New vehicle')}
     <label class="field"><span>Name</span><input name="name" required value="${esc(v.name || '')}" placeholder="e.g. Jimny"></label>
-    <div class="grid2"><label class="field"><span>Plate</span><input name="plate" value="${esc(v.plate || '')}"></label>
+    <div class="grid2"><label class="field"><span>Car number (plate)</span><input name="plate" id="plateInput" inputmode="numeric" value="${esc(v.plate || '')}" placeholder="e.g. 12345678"></label>
     <label class="field"><span>Current km</span><input name="currentKm" inputmode="numeric" value="${v.currentKm ?? ''}"></label></div>
+    <div class="hint" id="plateHint">${v.make ? '🚗 ' + esc(carLine(v)) : 'Enter the car number: Axel finds the exact model, service plan, test date and recalls by itself.'}</div>
     ${v.id ? '' : `<label class="check"><input type="checkbox" name="template" checked> Add a standard service list</label>
     <label class="check"><input type="checkbox" name="fourwd"> 4x4 (adds gearbox, transfer case & diff oils)</label>
-    <p class="hint">Intervals are generic — adjust them to your owner's manual afterwards.</p>`}
+    <p class="hint">With the car number, Axel then loads the exact service plan, test date and recalls from the government registry.</p>`}
     <div class="btnrow">${v.id ? `<button type="button" class="btn danger" data-act="delveh" data-id="${esc(v.id)}" style="flex:0 0 30%">Delete</button>` : ''}<button class="btn">Save</button></div></form>`);
 }
 function saveVehicle(f, form) {
@@ -685,6 +696,7 @@ function saveVehicle(f, form) {
   if (old && old.name !== v.name) db.Transactions.filter(t => t.vehicleId === v.id).forEach(t => ops.push(put('Transactions', { ...t, vehicle: v.name })));
   state.vehicle = v.id; if (!old) state.tab = 'car';
   closeSheet(); commit(ops);
+  if (v.plate && (!old || AxelCars.cleanPlate(old.plate) !== AxelCars.cleanPlate(v.plate) || !old.plan)) { toast('Looking up ' + v.plate + '…'); autoCarSetup(v.id); }
 }
 function openKm(id) {
   const v = vehicleById(id);
@@ -955,10 +967,15 @@ function detectHeader(texts) {
   const find = re => texts.findIndex(t => re.test(t));
   let date = find(/תאריך\s*(ה)?(רכישה|עסקה)|purchase date|transaction date/i);
   if (date < 0) date = find(/^תאריך|^date/i);
-  const merchant = find(/בית\s*(ה)?עסק|שם\s*(בית\s*)?(ה)?עסק|merchant|description|תיאור/i);
+  let merchant = find(/בית\s*(ה)?עסק|שם\s*(בית\s*)?(ה)?עסק|merchant|description|תיאור/i);
+  if (merchant < 0) merchant = find(/^(סוג\s*)?(ה)?פעולה$|^פרטים$|^פרטי\s*(ה)?פעולה/);
   const charge = find(/סכום\s*(ה)?חיוב|charge/i), deal = find(/סכום\s*(ה)?(עסקה|קנייה|רכישה|מקורי)|^amount|^סכום$/i);
-  const amount = charge >= 0 ? charge : deal >= 0 ? deal : find(/סכום/);
-  if (date < 0 || merchant < 0 || amount < 0 || new Set([date, merchant, amount]).size < 3) return null;
+  // Bank statements (Beinleumi עו"ש): separate debit (חובה) and credit (זכות) columns
+  const debit = find(/^חובה|^בחובה|debit|withdrawal/i), credit = find(/^זכות|^בזכות|credit|deposit/i);
+  const amount = charge >= 0 ? charge : deal >= 0 ? deal : find(/^סכום|סכום\s*(ה)?פעולה/);
+  if (date < 0 || merchant < 0 || date === merchant) return null;
+  if (amount < 0 && debit >= 0) return { date, merchant, amount: -1, debit, credit, deal: -1, memo: find(/^אסמכתא|פירוט|הערות|memo|notes/i), currency: -1, bank: true };
+  if (amount < 0 || new Set([date, merchant, amount]).size < 3) return null;
   return { date, merchant, amount, deal: deal === amount ? -1 : deal, memo: find(/פירוט|הערות|memo|notes/i), currency: find(/מטבע/) };
 }
 function cellDate(v) {
@@ -989,29 +1006,35 @@ function rowsToTx(rows) {
     const merchant = texts[map.merchant]; if (!merchant || /סה"כ|סה״כ|^total/i.test(merchant)) continue;
     const cur = map.currency >= 0 ? texts[map.currency] : '';
     const foreign = !!cur && !/₪|ש"ח|ש״ח|שקל|ils|nis/i.test(cur);
-    let amount = cellAmount(cells[map.amount]);
+    let amount = map.bank ? (() => { const d = cellAmount(cells[map.debit]), c = map.credit >= 0 ? cellAmount(cells[map.credit]) : null;
+      return d ? Math.abs(d) : c ? -Math.abs(c) : null; })() : cellAmount(cells[map.amount]);
     // not yet charged: use the deal amount only when it's in shekels (a foreign amount isn't ₪)
     if ((amount == null || amount === 0) && map.deal >= 0 && !foreign) amount = cellAmount(cells[map.deal]);
     if (amount == null || amount === 0) continue;
+    if (map.bank && /^אסמכתא/.test(texts[map.memo] || '')) map.memo = -1;
     const orig = foreign && map.deal >= 0 ? (texts[map.deal] + ' ' + cur).trim() : (foreign ? cur : '');
     const memo = [map.memo >= 0 ? texts[map.memo] : '', orig].filter(Boolean).join(' · ');
-    out.push({ date, merchant, amount, memo });
+    out.push({ date, merchant, amount, memo, bank: !!map.bank });
   }
   return out;
 }
 let importState = null;
 function openImport() {
   importState = null;
-  openSheet(`${head('Import Amex file')}
-    <div class="note"><b>Getting the file:</b> on the Amex website (or app) open <b>פירוט עסקאות</b> (transaction details), pick the month, and tap the <b>Excel / ייצוא</b> button. Then choose that file here.</div>
+  openSheet(`${head('Import card or bank file')}
+    <div class="note"><b>Getting the file:</b><br>💳 <b>Amex / Isracard:</b> on the website open <b>פירוט עסקאות</b> (transaction details), pick the month, and tap <b>Excel / ייצוא</b>.<br>
+      🏦 <b>Beinleumi:</b> on the website open <b>עו"ש → תנועות בחשבון</b>, choose the dates, and tap <b>ייצוא לאקסל</b>.<br>Then choose that file here. Axel detects which one it is.</div>
     <label class="btn" style="display:block;text-align:center">Choose file…<input type="file" id="importFile" accept=".xlsx,.xls,.csv,.html,.htm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
-    <p class="hint">Importing the same month twice is safe — entries already imported are skipped.</p>
+    <p class="hint">Importing the same month twice is safe: entries already imported are skipped. Credit-card charges on the bank account are detected and not counted twice.</p>
     <div id="importResult"></div>`);
 }
 async function handleImportFile(file) {
   const box = $('#importResult'); box.innerHTML = '<p class="hint">Reading file…</p>';
   try {
-    const list = rowsToTx(await readCardFile(file));
+    const rows = await readCardFile(file);
+    const list = rowsToTx(rows);
+    const head20 = rows.slice(0, 25).map(r => Array.from(r || []).join(' ')).join(' ') + ' ' + file.name;
+    const guessAcc = list.some(t => t.bank) ? 'Beinleumi' : /ישראכרט|isracard/i.test(head20) ? 'Isracard' : /אמריקן|american\s*express|amex/i.test(head20) ? 'Amex' : (settings.lastImportAccount || 'Amex');
     if (!list.length) { box.innerHTML = `<div class="note" style="color:var(--bad)">Couldn't find transactions in this file. Make sure it's the transactions export (פירוט עסקאות) and not a PDF.</div>`; return; }
     const seen = {}; const existing = new Set(db.Transactions.map(t => t.id));
     const items = list.map(t => { const key = t.date + '|' + merchantKey(t.merchant) + '|' + t.amount.toFixed(2); seen[key] = (seen[key] || 0) + 1;
@@ -1022,7 +1045,7 @@ async function handleImportFile(file) {
     box.innerHTML = `<div class="card" style="margin:12px 0 0">
       <div class="row2" style="margin-top:0"><div class="stat"><small>New</small><b>${fresh.length}</b></div><div class="stat"><small>Already in Axel</small><b>${items.length - fresh.length}</b></div></div>
       <p class="hint">${fmtDate(dates[0])} – ${fmtDate(dates[dates.length - 1])} · new total ${money(sum(fresh.filter(t => t.amount > 0), t => t.amount))}</p>
-      <label class="field"><span>Account</span><select id="importAccount">${accounts().map(a => opt(a, a, 'Amex')).join('')}</select></label>
+      <label class="field"><span>Account</span><select id="importAccount">${accounts().map(a => opt(a, a, guessAcc)).join('')}</select></label>
       ${fresh.length ? `<ul class="list">${fresh.slice(0, 6).map(t => `<li class="item"><div class="grow"><div class="t1">${esc(t.merchant)}</div><div class="t2">${fmtDate(t.date)}${t.memo ? ' · ' + esc(t.memo) : ''}</div></div>
         <div class="amt ${t.amount < 0 ? 'income' : ''}">${t.amount < 0 ? '+' : ''}${money2(Math.abs(t.amount))}</div></li>`).join('')}</ul>
         ${fresh.length > 6 ? `<p class="hint">…and ${fresh.length - 6} more</p>` : ''}
@@ -1037,6 +1060,7 @@ async function handleImportFile(file) {
 function doImport() {
   if (!importState || !importState.fresh.length) return;
   const account = ($('#importAccount') || {}).value || 'Amex';
+  settings.lastImportAccount = account; save('axel.settings', settings);
   const rules = {}; db.Rules.forEach(r => { rules[r.id] = r; });
   const ops = importState.fresh.map(t => {
     const row = { id: t.id, date: t.date, type: t.amount < 0 ? 'income' : 'expense', amount: Math.abs(t.amount), category: '',
@@ -1048,8 +1072,9 @@ function doImport() {
   });
   const auto = ops.filter(o => o.row.category).length;
   closeSheet(); commit(ops);
+  const bills = markCardBills(true);
   const smart = autoCategorize(true);
-  toast(`Imported ${ops.length}` + (auto + smart ? ` · ${auto + smart} auto-categorized` : ''));
+  toast(`Imported ${ops.length}` + (auto + smart ? ` · ${auto + smart} auto-categorized` : '') + (bills ? ` · ${bills} card charge${bills > 1 ? 's' : ''} not double-counted` : ''));
   if (inbox().length) setTimeout(openInbox, 400);
 }
 
@@ -1413,6 +1438,184 @@ function openClosedAccounts() {
     <div class="ic">${(INV_KINDS[a.kind] || {}).icon || '📦'}</div><div class="grow"><div class="t1">${esc(a.name)}</div><div class="t2">${esc(invStatusText(a))}</div></div>›</li>`).join('')}</ul>`);
 }
 
+/* ============================== Car: plate lookup & service plans ============================== */
+const parseJSON = (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } };
+const vehRecalls = v => parseJSON(v.recalls, []) || [];
+const carLine = v => [v.make, v.model, v.year].filter(Boolean).join(' ') + (v.trim ? ' · ' + v.trim : '') + (v.engine ? ' · ' + v.engine : '');
+function licenseState(v) {
+  if (!v.testDue) return null;
+  const d = daysBetween(today(), v.testDue);
+  return { due: v.testDue, days: d, level: d < 0 ? 'overdue' : d <= 30 ? 'soon' : 'ok' };
+}
+const sameItem = (a, b) => {
+  const n = s => String(s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z]/g, '');
+  const alias = { cabinfilter: 'cabinfilter', pollenfilter: 'cabinfilter', dustandpollenfilter: 'cabinfilter', diffoil: 'frontreardiffoil',
+    frontandreardiffoil: 'frontreardiffoil', differentialoil: 'frontreardiffoil', engineoil: 'engineoilfilter', engineoilandfilter: 'engineoilfilter',
+    oilfilter: 'engineoilfilter', gearboxoil: 'gearboxoil', transmissionoil: 'gearboxoil', manualgearboxoil: 'gearboxoil', annualtest: 'annualtest' };
+  const k = s => alias[n(s)] || n(s);
+  return k(a) === k(b);
+};
+const isTestItem = m => /test|טסט/i.test(m.name);
+function testLastDate(due) { const d = parseISO(due); d.setFullYear(d.getFullYear() - 1); return isoOf(d); }
+
+// Builds the list of changes a plan would make to a vehicle's service list.
+function planChanges(v, car, plan) {
+  const items = db.Maintenance.filter(m => m.vehicleId === v.id);
+  const changes = [];
+  plan.items.forEach(([name, everyKm, everyMonths, note]) => {
+    const m = items.find(x => sameItem(x.name, name));
+    if (!m) changes.push({ kind: 'add', name, everyKm, everyMonths, note });
+    else if (m.everyKm !== everyKm || m.everyMonths !== everyMonths || (note && m.note !== note))
+      changes.push({ kind: 'change', m, name: m.name, everyKm, everyMonths, note: note || m.note, from: [m.everyKm, m.everyMonths] });
+    else changes.push({ kind: 'same', m, name: m.name, everyKm, everyMonths, note: m.note });
+  });
+  (plan.drop || []).forEach(name => { const m = items.find(x => sameItem(x.name, name)); if (m) changes.push({ kind: 'drop', m, name: m.name }); });
+  if (car.testDue) {
+    const t = items.find(isTestItem), last = testLastDate(car.testDue), note = 'License valid until ' + fmtDate(car.testDue) + ' (government registry)';
+    if (!t) changes.push({ kind: 'add', name: 'Annual test (טסט)', everyKm: null, everyMonths: 12, note, lastDate: last });
+    else if (t.lastDate !== last || t.everyMonths !== 12) changes.push({ kind: 'change', m: t, name: t.name, everyKm: null, everyMonths: 12, note, lastDate: last, from: [t.everyKm, t.everyMonths] });
+  }
+  return changes;
+}
+const intervalTxt = (k, mo) => [k ? km(k) : '', mo ? (mo % 12 === 0 ? (mo / 12) + (mo === 12 ? ' year' : ' years') : mo + ' months') : ''].filter(Boolean).join(' / ') || 'once';
+function vehicleFromCar(v, car) {
+  return { ...v, plate: car.plate, make: car.make, model: car.model, year: car.year, trim: car.trim, engine: car.engine,
+    fuel: car.fuel, tires: car.tires, testDue: car.testDue || null, lastTest: car.lastTest || null,
+    recalls: car.recalls === null ? (v.recalls || '') : JSON.stringify(car.recalls), checkedAt: today() };
+}
+
+let carLookupState = null;
+async function openCarLookup(vehicleId, plateOverride) {
+  const v = vehicleById(vehicleId); if (!v) return;
+  const plate = AxelCars.cleanPlate(plateOverride || v.plate);
+  openSheet(`${head('Check ' + esc(v.name))}<p class="hint">Looking up ${esc(plate)} in the government vehicle registry…</p>`);
+  try {
+    const car = await AxelCars.lookup(plate);
+    if (!car.found) { $('#sheetBody').innerHTML = `${head('Check ' + esc(v.name))}<div class="note" style="color:var(--bad)">The registry has no car with number <b>${esc(plate)}</b>. Check the number in Edit.</div>`; return; }
+    const plan = AxelCars.planFor(car);
+    const changes = planChanges(v, car, plan);
+    carLookupState = { vehicleId, car, plan, changes };
+    const lic = licenseState(car);
+    const recalls = car.recalls || [];
+    const ch = changes.filter(c => c.kind !== 'same');
+    $('#sheetBody').innerHTML = `${head(esc(v.name) + ' · ' + esc(plate))}
+      <div class="card" style="margin:0 0 10px"><div class="t1" style="font-size:17px">${esc(car.make)} ${esc(car.model)} ${esc(car.year)}</div>
+        <div class="t2" style="white-space:normal">${esc([car.trim, car.engine && 'engine ' + car.engine, car.fuelHeb, car.tires && 'tires ' + car.tires, car.color].filter(Boolean).join(' · '))}</div>
+        <div class="row2"><div class="stat"><small>License valid until</small><b class="${lic && lic.level === 'overdue' ? 'neg' : ''}">${car.testDue ? fmtDate(car.testDue) : '—'}</b></div>
+        <div class="stat"><small>Last test</small><b>${car.lastTest ? fmtDate(car.lastTest) : '—'}</b></div></div></div>
+      ${lic && lic.level === 'overdue' ? `<div class="note" style="color:var(--bad)">⚠️ The registry shows the license expired on <b>${fmtDate(car.testDue)}</b>. If you already renewed it, the registry may not be updated yet (it refreshes about once a month).</div>` : ''}
+      ${lic && lic.level === 'soon' ? `<div class="note">📋 Test and license renewal due in ${lic.days} days (${fmtDate(car.testDue)}).</div>` : ''}
+      <div class="note">${car.recalls === null ? 'Could not check recalls right now.' : recalls.length ? `⚠️ <b>${recalls.length} open recall${recalls.length > 1 ? 's' : ''}</b> (קריאת שירות). Book it at the importer's service center; it's free:<br>${recalls.map(r => '• ' + esc(r.text) + (r.opened ? ' (' + fmtDate(r.opened) + ')' : '')).join('<br>')}` : '✅ No open recalls for this car.'}</div>
+      <h3 style="font-size:16px;margin:16px 0 6px">${plan.exact ? '🔧 Service plan for this engine' : '🔧 General service plan'}</h3>
+      <p class="hint">${esc(plan.title)}. ${esc(plan.notes)}</p>
+      <ul class="list">${changes.map(c => `<li class="item" style="cursor:default"><div class="grow"><div class="t1">${esc(c.name)}</div>
+        <div class="t2" style="white-space:normal">${c.kind === 'drop' ? 'Remove: no scheduled change for this engine' : esc(intervalTxt(c.everyKm, c.everyMonths)) + (c.note ? ' · ' + esc(c.note) : '')}</div></div>
+        <span class="pill ${c.kind === 'add' ? 'new' : c.kind === 'change' ? 'soon' : c.kind === 'drop' ? 'overdue' : 'ok'}">${({ add: 'New', change: 'Update', drop: 'Remove', same: 'OK' })[c.kind]}</span></li>`).join('')}</ul>
+      <p class="hint">Dates and km of when each item was last done are kept. Items not listed here stay as they are.</p>
+      <div class="btnrow"><button class="btn" data-act="carapply">${ch.length ? `Save car details & apply ${ch.length} change${ch.length > 1 ? 's' : ''}` : 'Save car details'}</button></div>`;
+  } catch (e) {
+    $('#sheetBody').innerHTML = `${head('Check ' + esc(v.name))}<div class="note" style="color:var(--bad)">${esc(e.message)}. Check your internet connection and try again.</div>`;
+  }
+}
+function applyCarLookup(silent) {
+  const st = carLookupState; if (!st) return;
+  const v = vehicleById(st.vehicleId); if (!v) return;
+  const ops = [put('Vehicles', { ...vehicleFromCar(v, st.car), plan: st.plan.id })];
+  st.changes.forEach(c => {
+    if (c.kind === 'add') ops.push(put('Maintenance', { id: uid(), vehicleId: v.id, name: c.name, everyKm: c.everyKm, everyMonths: c.everyMonths,
+      lastDate: c.lastDate || null, lastKm: null, note: c.note || '' }));
+    if (c.kind === 'change') ops.push(put('Maintenance', { ...c.m, everyKm: c.everyKm, everyMonths: c.everyMonths, note: c.note || '', ...(c.lastDate ? { lastDate: c.lastDate } : {}) }));
+    if (c.kind === 'drop') ops.push(del('Maintenance', c.m.id));
+  });
+  if (silent) { commit(ops); return; }
+  closeSheet(); commit(ops);
+  toast('✓ ' + v.name + ' updated from the registry');
+}
+// Looks the plate up and applies everything automatically: car details, service plan, test date, recalls.
+async function autoCarSetup(vehicleId, quiet) {
+  const v = vehicleById(vehicleId); if (!v || !v.plate || typeof AxelCars === 'undefined') return false;
+  try {
+    const car = await AxelCars.lookup(v.plate);
+    const fresh = vehicleById(vehicleId); if (!fresh) return false;
+    if (!car.found) { if (!quiet) toast(`No car with number ${car.plate} in the registry. Check the number.`); return false; }
+    const plan = AxelCars.planFor(car);
+    carLookupState = { vehicleId, car, plan, changes: planChanges(fresh, car, plan) };
+    const n = carLookupState.changes.filter(c => c.kind !== 'same').length;
+    applyCarLookup(true);
+    const lic = licenseState(car), rc = (car.recalls || []).length;
+    toast(`✓ ${fresh.name}: ${car.make} ${car.model} ${car.year} · ${plan.exact ? 'exact' : 'general'} service plan loaded` +
+      (lic && lic.level === 'overdue' ? ' · ⚠️ license expired' : '') + (rc ? ` · ⚠️ ${rc} recall${rc > 1 ? 's' : ''}` : ''));
+    return true;
+  } catch (e) { if (!quiet) toast('Could not reach the car registry. Axel will try again later.'); return false; }
+}
+// Once a week, refresh license date and recalls for cars with a plate (quietly).
+const carRefreshing = new Set();
+async function refreshCarsQuietly() {
+  if (typeof AxelCars === 'undefined' || !navigator.onLine) return;
+  for (const v of db.Vehicles) {
+    if (!v.plate || carRefreshing.has(v.id)) continue;
+    if (!v.plan) { carRefreshing.add(v.id); await autoCarSetup(v.id, true); continue; }
+    if (v.checkedAt && daysBetween(v.checkedAt, today()) < 7) continue;
+    carRefreshing.add(v.id);
+    try {
+      const car = await AxelCars.lookup(v.plate);
+      if (!car.found) continue;
+      const fresh = vehicleById(v.id); if (!fresh) continue;
+      const ops = [put('Vehicles', { ...vehicleFromCar(fresh, car), plan: fresh.plan || '' })];
+      const t = db.Maintenance.find(m => m.vehicleId === v.id && isTestItem(m));
+      if (t && car.testDue && t.lastDate !== testLastDate(car.testDue))
+        ops.push(put('Maintenance', { ...t, everyMonths: 12, lastDate: testLastDate(car.testDue), note: 'License valid until ' + fmtDate(car.testDue) + ' (government registry)' }));
+      const before = vehRecalls(fresh).length;
+      commit(ops, { silent: state.tab !== 'car' && state.tab !== 'home' });
+      if ((car.recalls || []).length > before) toast(`⚠️ ${v.name}: ${car.recalls.length} open recall${car.recalls.length > 1 ? 's' : ''}`);
+    } catch (e) { /* offline or registry busy — try next time */ }
+  }
+}
+
+/* ============================== Card bills on the bank account (no double counting) ============================== */
+// The monthly charge of a credit card on the bank account is a transfer: the purchases are already counted one by one.
+const CARD_BILL_TEXT = /אמריקן|אמקס|american\s*express|\bamex\b|ישראכרט|isracard|כרטיס(י)?\s*(ה)?אשראי|כ\.\s?אשראי|לאומי\s*קארד|מקס\s*איט|max\s*it|כ\.?א\.?ל\b|ויזה\s*כאל|visa\s*cal|דיינרס|diners|חיוב\s*(ב)?כרטיס/i;
+const isCardAccount = a => /amex|isracard|ישראכרט|max|cal\b|diners|visa|card|כרטיס/i.test(a || '');
+const isBankTx = t => t.account && t.account !== 'Cash' && !isCardAccount(t.account) && (isBank(t) || t.account === 'Beinleumi');
+let cardBillLog = load('axel.cardbills', {});     // id → 'auto' (Axel marked it) | 'kept' (you said it's a real expense)
+// Does this bank amount equal one month of purchases on a card? The statement must close 0–15 days before
+// the bank charge and hold at least 3 purchases, and the line must not look like something else.
+function matchesCardMonth(t, cardTx) {
+  const D = t.amount; if (!(D >= 200)) return null;
+  const r = suggestFor({ ...t, type: 'expense' });
+  if (r && r.confident && r.label !== 'transfer:Card bill') return null;      // e.g. municipality, insurance, rent
+  const end = parseISO(t.date);
+  for (const acc of [...new Set(cardTx.map(x => x.account))]) {
+    const list = cardTx.filter(x => x.account === acc && daysBetween(x.date, t.date) >= 0 && daysBetween(x.date, t.date) <= 75);
+    if (list.length < 3) continue;
+    for (let gap = 0; gap <= 15; gap++) {
+      const to = new Date(end.getFullYear(), end.getMonth(), end.getDate() - gap), from = new Date(to.getFullYear(), to.getMonth() - 1, to.getDate());
+      const f = isoOf(from), tt = isoOf(to);
+      const inWin = list.filter(x => x.date >= f && x.date < tt);
+      if (inWin.length < 3) continue;
+      const total = sum(inWin, x => x.type === 'income' ? -x.amount : x.amount);
+      if (Math.abs(total - D) <= Math.max(1, D * 0.002)) return acc;
+    }
+  }
+  return null;
+}
+function markCardBills(quiet) {
+  const cardTx = db.Transactions.filter(t => isCardAccount(t.account) && t.type !== 'transfer');
+  const ops = [];
+  db.Transactions.filter(t => isBankTx(t) && t.type === 'expense' && cardBillLog[t.id] !== 'kept').forEach(t => {
+    const text = (t.merchant || '') + ' ' + (t.note || '');
+    const how = CARD_BILL_TEXT.test(text) ? 'text' : matchesCardMonth(t, cardTx);
+    if (!how) return;
+    cardBillLog[t.id] = 'auto';
+    ops.push(put('Transactions', { ...t, type: 'transfer', category: 'Card bill', vehicleId: null, vehicle: null }));
+  });
+  if (!ops.length) return 0;
+  save('axel.cardbills', cardBillLog);
+  commit(ops, { silent: true });
+  if (!quiet) toast(`💳 ${ops.length} card charge${ops.length > 1 ? 's' : ''} on the bank account marked as Card bill`);
+  return ops.length;
+}
+
 /* ============================== Events ============================== */
 const ACTIONS = {
   tab: d => { state.tab = d.tab; closeSheet(); window.scrollTo(0, 0); render(); },
@@ -1427,7 +1630,9 @@ const ACTIONS = {
   facc: d => { state.account = d.k; render(); },
   inbox: () => openInbox(),
   inboxgo: () => { const l = inbox(); if (l.length) openTx(l[0], { inbox: true }); },
-  pickveh: d => { state.vehicle = d.id; render(); },
+  pickveh: d => { state.vehicle = d.id; if (d.go) { state.tab = d.go; window.scrollTo(0, 0); } render(); },
+  carlookup: d => openCarLookup(d.id),
+  carapply: () => applyCarLookup(),
   vehicle: d => openVehicle(d.id),
   vehicles: () => openVehicles(),
   delveh: d => { const v = vehicleById(d.id); if (!confirm(`Delete ${v.name} and its service items? Expenses stay in your history.`)) return;
@@ -1495,6 +1700,18 @@ $('#sheetBody').addEventListener('change', e => {
   if (e.target.id === 'autoCatToggle') { settings.autoCat = e.target.checked; save('axel.settings', settings); if (settings.autoCat) autoCategorize(); render(); return; }
   if (draft && e.target.closest('form[data-form="tx"]')) txInput(e);
 });
+let plateTimer = null;
+$('#sheetBody').addEventListener('input', e => {
+  if (e.target.id !== 'plateInput') return;
+  const p = AxelCars.cleanPlate(e.target.value), hint = $('#plateHint'); clearTimeout(plateTimer);
+  if (p.length < 7) { if (hint) hint.textContent = 'Enter the car number: Axel finds the exact model, service plan, test date and recalls by itself.'; return; }
+  plateTimer = setTimeout(async () => {
+    if (hint) hint.textContent = 'Looking up ' + p + '…';
+    try { const c = await AxelCars.lookup(p); if (hint && AxelCars.cleanPlate(($('#plateInput') || {}).value) === p)
+      hint.textContent = c.found ? `🚗 ${c.make} ${c.model} ${c.year}${c.trim ? ' · ' + c.trim : ''}${c.engine ? ' · ' + c.engine : ''} — Save to load its service plan` : 'No car with this number in the registry.'; }
+    catch (err) { if (hint) hint.textContent = 'Could not reach the registry right now. You can still save.'; }
+  }, 500);
+});
 $('#view').addEventListener('input', e => { if (e.target.id === 'search') { state.q = e.target.value; $('#txList').innerHTML = txListHTML(); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { runRecurring(); sync(false); } });
 window.addEventListener('online', () => sync(false));
@@ -1502,6 +1719,7 @@ window.addEventListener('online', () => sync(false));
 /* ============================== Start ============================== */
 runRecurring();
 autoCategorize();
+markCardBills(true);
 render();
 sync(false);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
