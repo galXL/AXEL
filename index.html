@@ -187,6 +187,10 @@ const SERVICE_TEMPLATE = [
   ['Engine oil & filter', 10000, 12], ['Air filter', 20000, 24], ['Cabin filter', 20000, 12], ['Spark plugs', 40000, 48],
   ['Brake fluid', null, 24], ['Coolant', 40000, 48], ['Brake pads check', 20000, 12], ['Tire rotation', 10000, null],
   ['Annual test (טסט)', null, 12], ['Insurance renewal', null, 12]];
+const SERVICE_MOTO = [['Engine oil & filter', 6000, 12], ['Chain & sprockets check', 1000, 1], ['Brake fluid', null, 24],
+  ['Annual test (טסט)', null, 12], ['Insurance renewal', null, 12]];
+const SERVICE_MOTO_HOURS = [['Engine oil & filter', 15, 12], ['Air filter', 5, null], ['Chain & sprockets check', 5, 3], ['Brake fluid', null, 12],
+  ['Annual test (טסט)', null, 12], ['Insurance renewal', null, 12]];
 const SERVICE_4X4 = [['Gearbox oil', 40000, 48], ['Transfer case oil', 40000, 48], ['Front & rear diff oil', 40000, 48]];
 
 /* ============================== Helpers ============================== */
@@ -206,6 +210,12 @@ const parseNum = v => { let s = String(v ?? '').trim(); if (!s) return null; if 
 const money = (n, dec = 0) => (n < 0 ? '-' : '') + '₪' + Math.abs(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 const money2 = n => money(n, Math.round(n) === Number(n) ? 0 : 2);
 const km = n => n == null ? '—' : Math.round(n).toLocaleString('en-US') + ' km';
+// Vehicles count km, or engine hours (off-road bikes). "currentKm", "everyKm", "lastKm" and "odometer" hold whichever the vehicle uses.
+const isHours = v => !!v && v.unit === 'hours';
+const isBike = v => !!v && v.kind === 'motorcycle';
+const odo = (n, v) => n == null ? '—' : isHours(v) ? (Math.round(n * 10) / 10).toLocaleString('en-US') + ' h' : km(n);
+const unitWord = v => isHours(v) ? 'hours' : 'km';
+const vehIcon = v => isBike(v) ? '🏍️' : '🚙';
 const sum = (arr, f = x => x) => arr.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 // Must match merchantKey_() in Code.gs
 const merchantKey = s => String(s || '').toLowerCase().replace(/[^a-zא-ת]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -353,14 +363,14 @@ function maintStatus(m) {
   let level = 'ok';
   if (never) level = 'unknown';
   else if ((kmLeft != null && kmLeft <= 0) || (daysLeft != null && daysLeft <= 0)) level = 'overdue';
-  else if ((kmLeft != null && kmLeft <= 1000) || (daysLeft != null && daysLeft <= 30)) level = 'soon';
-  return { level, kmLeft, daysLeft, dueDate, dueKm, pct: Math.min(Math.max(pk, pt, 0), 1), never };
+  else if ((kmLeft != null && kmLeft <= (isHours(v) ? Math.max(2, m.everyKm * 0.15) : isBike(v) ? 500 : 1000)) || (daysLeft != null && daysLeft <= 30)) level = 'soon';
+  return { level, kmLeft, daysLeft, dueDate, dueKm, pct: Math.min(Math.max(pk, pt, 0), 1), never, v };
 }
 function maintText(s) {
   if (s.never) return 'Set when it was last done';
   const parts = [];
-  if (s.kmLeft != null) parts.push(s.kmLeft <= 0 ? km(-s.kmLeft) + ' over' : 'in ' + km(s.kmLeft));
-  else if (s.dueKm != null) parts.push('at ' + km(s.dueKm));
+  if (s.kmLeft != null) parts.push(s.kmLeft <= 0 ? odo(-s.kmLeft, s.v) + ' over' : 'in ' + odo(s.kmLeft, s.v));
+  else if (s.dueKm != null) parts.push('at ' + odo(s.dueKm, s.v));
   if (s.daysLeft != null) parts.push(s.daysLeft <= 0 ? Math.abs(s.daysLeft) + ' days late' : s.daysLeft > 60 ? 'by ' + fmtDate(s.dueDate).slice(3) : 'in ' + s.daysLeft + ' days');
   return parts.join(' · ') || 'No interval set';
 }
@@ -492,12 +502,12 @@ function viewCar() {
     (rc.length ? `<div class="duecard"><b>⚠️ ${rc.length} open recall${rc.length > 1 ? 's' : ''}</b><span class="muted">${rc.map(r => esc(r.text)).join('<br>')}<br>Book it at the importer's service center (free).</span></div>` : ''); })()}
   <div class="card"><h2>${esc(v.name)}${v.plate ? ' · ' + esc(v.plate) : ''} <button data-act="vehicle" data-id="${esc(v.id)}">Edit</button></h2>
     ${v.make ? `<div class="t2" style="margin:-4px 0 8px">${esc(carLine(v))}${v.tires ? ' · tires ' + esc(v.tires) : ''}</div>` : ''}
-    <div class="kmrow"><div class="big">${km(v.currentKm)}</div><button class="btn small" data-act="km" data-id="${esc(v.id)}">Update km</button></div>
+    <div class="kmrow"><div class="big">${odo(v.currentKm, v)}</div><button class="btn small" data-act="km" data-id="${esc(v.id)}">Update ${unitWord(v)}</button></div>
     <div class="row2"><div class="stat"><small>Spent in ${year}</small><b>${money(sum(yearTx, t => t.amount))}</b></div>
-    <div class="stat"><small>Fuel economy</small><b>${fs.kmPerL ? fs.kmPerL.toFixed(1) + ' km/L' : '—'}</b>${fs.kmPerL ? `<small>${(100 / fs.kmPerL).toFixed(1)} L/100km</small>` : ''}</div></div></div>
+    <div class="stat"><small>Fuel economy</small><b>${!fs.kmPerL ? '—' : isHours(v) ? (1 / fs.kmPerL).toFixed(1) + ' L/hour' : fs.kmPerL.toFixed(1) + ' km/L'}</b>${fs.kmPerL && !isHours(v) ? `<small>${(100 / fs.kmPerL).toFixed(1)} L/100km</small>` : ''}</div></div></div>
   <div class="card"><h2>Service intervals <span><button data-act="carlookup" data-id="${esc(v.id)}">${v.plan ? '🔎 Re-check' : '🔎 Exact plan by plate'}</button> · <button data-act="maint" data-veh="${esc(v.id)}">+ Add</button></span></h2>
-    ${!v.plan ? `<p class="hint">${v.plate ? 'Tap “Exact plan by plate” to load the service plan for this exact car from the government registry.' : 'Add the car number in Edit to load the exact service plan.'}</p>` : ''}
-    ${v.make ? `<div class="claudebar"><span class="grow hint">${isClaudePlan(v) ? '🤖 Plan from Claude' + (v.plan.slice(7) ? ' · ' + fmtDate(v.plan.slice(7)) : '') : AxelCars.planFor(v).exact ? 'Exact plan for this engine' : 'General plan for ' + esc(v.fuel || 'petrol') + ' cars'}</span>
+    ${!v.plan ? `<p class="hint">${v.plate ? 'Tap “Exact plan by plate” to load the service plan for this exact vehicle from the government registry.' : 'Add the number (plate) in Edit to load the exact service plan.'}</p>` : ''}
+    ${v.make ? `<div class="claudebar"><span class="grow hint">${isClaudePlan(v) ? '🤖 Plan from Claude' + (v.plan.slice(7) ? ' · ' + fmtDate(v.plan.slice(7)) : '') : AxelCars.planFor(v).exact ? 'Exact plan for this engine' : isBike(v) ? 'General motorcycle plan' + (isHours(v) ? ' (hours)' : '') : 'General plan for ' + esc(v.fuel || 'petrol') + ' cars'}</span>
       <button class="btn small ghost" data-act="askclaude" data-id="${esc(v.id)}">🤖 Check with Claude</button></div>` : ''}
     ${maint.length ? `<ul class="list">${maint.map(({ m, s }) => `<li class="item" data-act="maint" data-id="${esc(m.id)}">
       <div class="grow"><div class="t1">${esc(m.name)}</div><div class="t2">${esc(maintText(s))}</div>${m.note ? `<div class="t2" style="font-size:12px">${esc(m.note)}</div>` : ''}
@@ -506,9 +516,9 @@ function viewCar() {
       <button class="btn small ghost" data-act="done" data-id="${esc(m.id)}">Done</button></li>`).join('')}</ul>`
       : '<div class="empty">No service items. Tap “+ Add”.</div>'}</div>
   <div class="card"><h2>Fuel log</h2>${fs.fills.length ? `<ul class="list">${[...fs.fills].reverse().slice(0, 6).map(t => `<li class="item" data-act="edit" data-id="${esc(t.id)}">
-      <div class="ic">⛽</div><div class="grow"><div class="t1">${t.liters} L · ${money2(t.amount)}</div><div class="t2">${fmtDate(t.date)} · ${km(t.odometer)}${t.fullTank === false ? ' · partial' : ''}</div></div>
-      <div class="amt">${fs.per[t.id] ? fs.per[t.id].toFixed(1) + ' km/L' : ''}</div></li>`).join('')}</ul>`
-      : '<div class="empty">Log fuel with km and liters (full tank) to see consumption.</div>'}</div>
+      <div class="ic">⛽</div><div class="grow"><div class="t1">${t.liters} L · ${money2(t.amount)}</div><div class="t2">${fmtDate(t.date)} · ${odo(t.odometer, v)}${t.fullTank === false ? ' · partial' : ''}</div></div>
+      <div class="amt">${!fs.per[t.id] ? '' : isHours(v) ? (1 / fs.per[t.id]).toFixed(1) + ' L/h' : fs.per[t.id].toFixed(1) + ' km/L'}</div></li>`).join('')}</ul>`
+      : '<div class="empty">Log fuel with ' + unitWord(v) + ' and liters (full tank) to see consumption.</div>'}</div>
   ${Object.keys(byCat).length ? `<div class="card"><h2>${year} by category</h2>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, a]) =>
     `<div class="barrow"><div class="lbl"><span>${esc(EMOJI[c] || '•')} ${esc(c)}</span><span class="muted">${money(a)}</span></div></div>`).join('')}</div>` : ''}
   <div class="card"><h2>Recent car expenses</h2>${carTx.length ? `<ul class="list">${carTx.slice(0, 8).map(txItem).join('')}</ul>` : '<div class="empty">None yet. Tap + to add one.</div>'}</div>`;
@@ -605,9 +615,9 @@ function txFormHTML() {
     : `<div class="hint">Transfers (like the monthly Amex charge from the bank) aren't counted as income or expense.</div>`}
   <div class="grid2"><label class="field"><span>Date</span><input type="date" name="date" value="${esc(d.date)}"></label>
     <label class="field"><span>Account</span><select name="account">${accounts().map(a => opt(a, a, d.account)).join('')}${opt('__new', '+ New…', '')}</select></label></div>
-  ${k === 'car' ? `<div class="grid2"><label class="field"><span>Odometer (km)</span><input name="odometer" inputmode="numeric" placeholder="${veh && veh.currentKm ? Math.round(veh.currentKm) : ''}" value="${d.odometer ?? ''}"></label>
+  ${k === 'car' ? `<div class="grid2"><label class="field"><span>${isHours(veh) ? 'Engine hours' : 'Odometer (km)'}</span><input name="odometer" inputmode="${isHours(veh) ? 'decimal' : 'numeric'}" placeholder="${veh && veh.currentKm ? (isHours(veh) ? veh.currentKm : Math.round(veh.currentKm)) : ''}" value="${d.odometer ?? ''}"></label>
     ${d.category === 'Fuel' ? `<label class="field"><span>Liters</span><input name="liters" inputmode="decimal" value="${d.liters ?? ''}"></label>` : '<div></div>'}</div>
-    ${d.category === 'Fuel' ? `<label class="check"><input type="checkbox" name="fullTank" ${d.fullTank !== false ? 'checked' : ''}> Filled to full (needed for km/L)</label>` : ''}` : ''}
+    ${d.category === 'Fuel' ? `<label class="check"><input type="checkbox" name="fullTank" ${d.fullTank !== false ? 'checked' : ''}> Filled to full (needed for fuel use)</label>` : ''}` : ''}
   ${showDone ? `<div class="field"><span>Mark service as done</span>${maint.map(m => `<label class="check"><input type="checkbox" name="_done" value="${esc(m.id)}" ${d._done.includes(m.id) ? 'checked' : ''}> ${esc(m.name)}</label>`).join('')}</div>` : ''}
   <label class="field"><span>Note</span><input name="note" value="${esc(d.note || '')}" placeholder="Optional"></label>
   ${d.merchant && merchantKey(d.merchant) ? `<label class="check"><input type="checkbox" name="_remember" ${d._remember ? 'checked' : ''}> Always use this for “${esc(d.merchant.slice(0, 32))}”</label>` : ''}
@@ -682,31 +692,35 @@ function openVehicle(id) {
   const v = vehicleById(id) || {};
   openSheet(`<form data-form="vehicle" data-id="${esc(v.id || '')}">${head(v.id ? 'Edit vehicle' : 'New vehicle')}
     <label class="field"><span>Name</span><input name="name" required value="${esc(v.name || '')}" placeholder="e.g. Jimny"></label>
-    <div class="grid2"><label class="field"><span>Car number (plate)</span><input name="plate" id="plateInput" inputmode="numeric" value="${esc(v.plate || '')}" placeholder="e.g. 12345678"></label>
-    <label class="field"><span>Current km</span><input name="currentKm" inputmode="numeric" value="${v.currentKm ?? ''}"></label></div>
-    <div class="hint" id="plateHint">${v.make ? '🚗 ' + esc(carLine(v)) : 'Enter the car number: Axel finds the exact model, service plan, test date and recalls by itself.'}</div>
+    <div class="grid2"><label class="field"><span>Type</span><select name="kind" id="kindInput">${opt('car', '🚙 Car', v.kind || 'car')}${opt('motorcycle', '🏍️ Motorcycle', v.kind)}</select></label>
+    <label class="field"><span>Counts</span><select name="unit" id="unitInput">${opt('km', 'Km', v.unit || 'km')}${opt('hours', 'Engine hours', v.unit)}</select></label></div>
+    <div class="grid2"><label class="field"><span>Number (plate)</span><input name="plate" id="plateInput" inputmode="numeric" value="${esc(v.plate || '')}" placeholder="e.g. 12345678"></label>
+    <label class="field"><span id="curLabel">Current ${unitWord(v)}</span><input name="currentKm" inputmode="decimal" value="${v.currentKm ?? ''}"></label></div>
+    <div class="hint" id="plateHint">${v.make ? vehIcon(v) + ' ' + esc(carLine(v)) : 'Enter the car or motorcycle number: Axel finds the exact model, service plan and recalls by itself.'}</div>
     ${v.id ? '' : `<label class="check"><input type="checkbox" name="template" checked> Add a standard service list</label>
-    <label class="check"><input type="checkbox" name="fourwd"> 4x4 (adds gearbox, transfer case & diff oils)</label>
-    <p class="hint">With the car number, Axel then loads the exact service plan, test date and recalls from the government registry.</p>`}
+    <label class="check"><input type="checkbox" name="fourwd"> 4x4 car (adds gearbox, transfer case & diff oils)</label>
+    <p class="hint">With the number, Axel then loads the exact model, service plan and recalls from the government registry (and the test date, for cars).</p>`}
     <div class="btnrow">${v.id ? `<button type="button" class="btn danger" data-act="delveh" data-id="${esc(v.id)}" style="flex:0 0 30%">Delete</button>` : ''}<button class="btn">Save</button></div></form>`);
 }
 function saveVehicle(f, form) {
   const old = vehicleById(form.dataset.id);
-  const v = { ...(old || { id: uid() }), name: f.get('name').trim(), plate: f.get('plate').trim(), currentKm: parseNum(f.get('currentKm')) };
+  const v = { ...(old || { id: uid() }), name: f.get('name').trim(), plate: f.get('plate').trim(), currentKm: parseNum(f.get('currentKm')),
+    kind: f.get('kind') || 'car', unit: f.get('unit') || 'km' };
   if (!v.name) return toast('Give it a name');
   if (old && isClaudePlan(old) && AxelCars.cleanPlate(old.plate) !== AxelCars.cleanPlate(v.plate)) v.plan = '';   // different car: drop Claude's plan
   const ops = [put('Vehicles', v)];
-  if (!old && f.get('template')) [...SERVICE_TEMPLATE, ...(f.get('fourwd') ? SERVICE_4X4 : [])].forEach(([name, everyKm, everyMonths]) =>
+  const template = v.kind === 'motorcycle' ? (v.unit === 'hours' ? SERVICE_MOTO_HOURS : SERVICE_MOTO) : [...SERVICE_TEMPLATE, ...(f.get('fourwd') ? SERVICE_4X4 : [])];
+  if (!old && f.get('template')) template.forEach(([name, everyKm, everyMonths]) =>
     ops.push(put('Maintenance', { id: uid(), vehicleId: v.id, name, everyKm, everyMonths, lastDate: null, lastKm: null, note: '' })));
   if (old && old.name !== v.name) db.Transactions.filter(t => t.vehicleId === v.id).forEach(t => ops.push(put('Transactions', { ...t, vehicle: v.name })));
   state.vehicle = v.id; if (!old) state.tab = 'car';
   closeSheet(); commit(ops);
-  if (v.plate && (!old || AxelCars.cleanPlate(old.plate) !== AxelCars.cleanPlate(v.plate) || !old.plan)) { toast('Looking up ' + v.plate + '…'); autoCarSetup(v.id); }
+  if (v.plate && (!old || AxelCars.cleanPlate(old.plate) !== AxelCars.cleanPlate(v.plate) || !old.plan || (old.unit || 'km') !== v.unit)) { toast('Looking up ' + v.plate + '…'); autoCarSetup(v.id); }
 }
 function openKm(id) {
   const v = vehicleById(id);
-  openSheet(`<form data-form="km" data-id="${esc(id)}">${head('Update km · ' + esc(v.name))}
-    <label class="field"><span>Odometer now</span><input class="amount" name="km" inputmode="numeric" value="${v.currentKm ?? ''}"></label>
+  openSheet(`<form data-form="km" data-id="${esc(id)}">${head('Update ' + unitWord(v) + ' · ' + esc(v.name))}
+    <label class="field"><span>${isHours(v) ? 'Engine hours now' : 'Odometer now'}</span><input class="amount" name="km" inputmode="decimal" value="${v.currentKm ?? ''}"></label>
     <button class="btn">Save</button></form>`);
   setTimeout(() => { const i = $('#sheetBody input'); i.focus(); i.select(); }, 250);
 }
@@ -715,14 +729,14 @@ function openMaint(id, vehId) {
   const v = vehicleById(m.vehicleId);
   const s = m.id ? maintStatus(m) : null;
   openSheet(`<form data-form="maint" data-id="${esc(m.id || '')}" data-veh="${esc(m.vehicleId)}">${head(m.id ? esc(m.name) : 'New service item')}
-    ${s && !s.never ? `<div class="note">Next: ${s.dueKm != null ? 'at <b>' + km(s.dueKm) + '</b>' : ''}${s.dueKm != null && s.dueDate ? ' or ' : ''}${s.dueDate ? 'by <b>' + fmtDate(s.dueDate) + '</b>' : ''} — ${esc(maintText(s))}</div>` : ''}
+    ${s && !s.never ? `<div class="note">Next: ${s.dueKm != null ? 'at <b>' + odo(s.dueKm, v) + '</b>' : ''}${s.dueKm != null && s.dueDate ? ' or ' : ''}${s.dueDate ? 'by <b>' + fmtDate(s.dueDate) + '</b>' : ''} — ${esc(maintText(s))}</div>` : ''}
     <label class="field"><span>Name</span><input name="name" required value="${esc(m.name || '')}" placeholder="e.g. Engine oil & filter"></label>
-    <div class="grid2"><label class="field"><span>Every (km)</span><input name="everyKm" inputmode="numeric" value="${m.everyKm ?? ''}" placeholder="—"></label>
+    <div class="grid2"><label class="field"><span>Every (${unitWord(v)})</span><input name="everyKm" inputmode="decimal" value="${m.everyKm ?? ''}" placeholder="—"></label>
     <label class="field"><span>Every (months)</span><input name="everyMonths" inputmode="numeric" value="${m.everyMonths ?? ''}" placeholder="—"></label></div>
     <div class="grid2"><label class="field"><span>Last done (date)</span><input type="date" name="lastDate" value="${esc(m.lastDate || '')}"></label>
-    <label class="field"><span>Last done (km)</span><input name="lastKm" inputmode="numeric" value="${m.lastKm ?? ''}" placeholder="${v && v.currentKm ? Math.round(v.currentKm) : ''}"></label></div>
+    <label class="field"><span>Last done (${unitWord(v)})</span><input name="lastKm" inputmode="decimal" value="${m.lastKm ?? ''}" placeholder="${v && v.currentKm ? (isHours(v) ? v.currentKm : Math.round(v.currentKm)) : ''}"></label></div>
     <label class="field"><span>Note</span><input name="note" value="${esc(m.note || '')}" placeholder="e.g. 5W-30, 3.5 L"></label>
-    ${m.id ? `<button type="button" class="btn ghost" data-act="done" data-id="${esc(m.id)}">✓ Done today at ${km(v && v.currentKm)}</button>` : ''}
+    ${m.id ? `<button type="button" class="btn ghost" data-act="done" data-id="${esc(m.id)}">✓ Done today at ${odo(v && v.currentKm, v)}</button>` : ''}
     <div class="btnrow">${m.id ? `<button type="button" class="btn danger" data-act="delmaint" data-id="${esc(m.id)}" style="flex:0 0 30%">Delete</button>` : ''}<button class="btn">Save</button></div></form>`);
 }
 function saveMaint(f, form) {
@@ -730,19 +744,19 @@ function saveMaint(f, form) {
   const m = { ...(old || { id: uid(), vehicleId: form.dataset.veh }), name: f.get('name').trim(), everyKm: parseNum(f.get('everyKm')),
     everyMonths: parseNum(f.get('everyMonths')), lastDate: f.get('lastDate') || null, lastKm: parseNum(f.get('lastKm')), note: f.get('note').trim() };
   if (!m.name) return toast('Give it a name');
-  if (!m.everyKm && !m.everyMonths) return toast('Set km and/or months');
+  if (!m.everyKm && !m.everyMonths) return toast('Set ' + unitWord(vehicleById(m.vehicleId)) + ' and/or months');
   closeSheet(); commit([put('Maintenance', m)]);
 }
 function markDone(id) {
   const m = db.Maintenance.find(x => x.id === id), v = m && vehicleById(m.vehicleId);
   if (!m) return;
-  if (v && v.currentKm == null && m.everyKm) { toast('Update the car’s km first'); openKm(v.id); return; }
+  if (v && v.currentKm == null && m.everyKm) { toast('Update the ' + unitWord(v) + ' first'); openKm(v.id); return; }
   closeSheet(); commit([put('Maintenance', { ...m, lastDate: today(), lastKm: v ? v.currentKm : m.lastKm })]);
   toast('✓ ' + m.name + ' done');
 }
 function openVehicles() {
-  const html = () => head('Vehicles') + `<ul class="list">${db.Vehicles.map(v => `<li class="item" data-act="vehicle" data-id="${esc(v.id)}"><div class="ic">🚙</div>
-    <div class="grow"><div class="t1">${esc(v.name)}</div><div class="t2">${esc(v.plate || '')} ${km(v.currentKm)}</div></div>›</li>`).join('')}</ul>
+  const html = () => head('Vehicles') + `<ul class="list">${db.Vehicles.map(v => `<li class="item" data-act="vehicle" data-id="${esc(v.id)}"><div class="ic">${vehIcon(v)}</div>
+    <div class="grow"><div class="t1">${esc(v.name)}</div><div class="t2">${esc(v.plate || '')} ${odo(v.currentKm, v)}</div></div>›</li>`).join('')}</ul>
     <div class="btnrow"><button class="btn" data-act="vehicle">+ Add vehicle</button></div>`;
   openSheet(html(), () => { $('#sheetBody').innerHTML = html(); });
 }
@@ -1482,9 +1496,9 @@ function planChanges(v, car, plan) {
   }
   return changes;
 }
-const intervalTxt = (k, mo) => [k ? km(k) : '', mo ? (mo % 12 === 0 ? (mo / 12) + (mo === 12 ? ' year' : ' years') : mo + ' months') : ''].filter(Boolean).join(' / ') || 'once';
+const intervalTxt = (k, mo, v) => [k ? odo(k, v) : '', mo ? (mo % 12 === 0 ? (mo / 12) + (mo === 12 ? ' year' : ' years') : mo + ' months') : ''].filter(Boolean).join(' / ') || 'once';
 function vehicleFromCar(v, car) {
-  return { ...v, plate: car.plate, make: car.make, model: car.model, year: car.year, trim: car.trim, engine: car.engine,
+  return { ...v, kind: car.kind || v.kind || 'car', plate: car.plate, make: car.make, model: car.model, year: car.year, trim: car.trim, engine: car.engine,
     fuel: car.fuel, tires: car.tires, testDue: car.testDue || null, lastTest: car.lastTest || null,
     recalls: car.recalls === null ? (v.recalls || '') : JSON.stringify(car.recalls), checkedAt: today() };
 }
@@ -1495,29 +1509,34 @@ const isClaudePlan = v => String((v && v.plan) || '').startsWith('claude');
 function planForVehicle(v, car) {
   if (isClaudePlan(v)) return { id: v.plan, exact: true, items: [], drop: [], title: 'Your plan from Claude',
     notes: 'Service items are kept as they are. To update them, tap “Check with Claude”.' };
-  return AxelCars.planFor(car);
+  return AxelCars.planFor({ ...car, kind: car.kind || v.kind, unit: v.unit });
 }
 function claudePrompt(v) {
   const mine = db.Maintenance.filter(m => m.vehicleId === v.id && !isTestItem(m)).map(m => m.name);
   const car = [v.make, v.model, v.year].filter(Boolean).join(' ') +
-    [v.trim && 'trim ' + v.trim, v.engine && 'engine code ' + v.engine, v.fuel && 'fuel ' + v.fuel, v.tires && 'tires ' + v.tires].filter(Boolean).map(x => ', ' + x).join('');
+    [v.trim && (isBike(v) ? '' : 'trim ') + v.trim, v.engine && (isBike(v) ? 'engine ' : 'engine code ') + v.engine, v.fuel && 'fuel ' + v.fuel, v.tires && 'tires ' + v.tires].filter(Boolean).map(x => ', ' + x).join('');
+  const bike = isBike(v), hrs = isHours(v), U = hrs ? 'engine hours' : 'km';
   return [
-    'Please search online for the manufacturer service schedule of this exact car and write its service plan for my car app (Axel).',
+    'Please search online for the manufacturer service schedule of this exact ' + (bike ? 'motorcycle' : 'car') + ' and write its service plan for my vehicle app (Axel).',
     '',
-    'Car, from the Israeli vehicle registry: ' + car + '.' + (v.currentKm ? ' Current odometer: ' + v.currentKm + ' km.' : ''),
-    'It is driven in Israel (hot and dusty). If the manual has a severe-conditions schedule, say in the notes whether to use it.',
+    (bike ? 'Motorcycle, from the Israeli two-wheeler registry: ' : 'Car, from the Israeli vehicle registry: ') + car + '.' +
+      (v.currentKm ? (hrs ? ' Engine hours now: ' + v.currentKm + '.' : ' Current odometer: ' + v.currentKm + ' km.') : ''),
+    bike ? 'The registry model name is often a type-approval code, not the sales name. Work out the exact model and engine from the make, code, year, engine size, power and tires, and say in the notes which model you assumed and how sure you are.' : '',
+    hrs ? 'This bike counts ENGINE HOURS, not km. Give every interval in engine hours (put the hours in the "everyKm" field).' : '',
+    'It is ' + (bike ? 'ridden' : 'driven') + ' in Israel (hot and dusty). If the manual has a severe-conditions or racing schedule, say in the notes whether to use it.',
     '',
     'Include:',
-    '- every scheduled replacement: oils and fluids, filters, spark plugs, belts or chain, and anything else on the schedule;',
-    '- regular inspections: brakes, tires, suspension and steering, CV boots, battery, wipers, lights and similar. End inspection names with "check", e.g. "Brake pads & discs check".',
-    'For each item give the interval in km and/or months, and a short note with the grade, quantity and part numbers where known.',
+    '- every scheduled replacement: oils and fluids, filters, spark plugs, ' + (bike ? 'chain and sprockets, piston (two-stroke) or valves, fork oil, shock service' : 'belts or chain') + ', and anything else on the schedule;',
+    bike ? '- regular inspections: chain slack and lube, brakes, tires and spokes, suspension, steering head bearings, cables, battery, lights and similar. End inspection names with "check", e.g. "Chain & sprockets check".'
+      : '- regular inspections: brakes, tires, suspension and steering, CV boots, battery, wipers, lights and similar. End inspection names with "check", e.g. "Brake pads & discs check".',
+    'For each item give the interval in ' + U + ' and/or months, and a short note with the grade, quantity and part numbers where known.',
     'If the official interval is missing or very long for an older car, use the common practical interval and say so in the note.',
     mine.length ? 'If an item is the same as one I already have, use my name for it. My items: ' + mine.join('; ') + '.' : '',
     'Do not include the annual test or insurance.',
     '',
-    'End your reply with only this JSON in a ```json code block (numbers without units; null when there is no km or month interval):',
+    'End your reply with only this JSON in a ```json code block (numbers without units; null when there is no ' + U + ' or month interval):',
     '{"title": "Make Model engine, years", "notes": "general notes", "items": [{"name": "Engine oil & filter", "everyKm": 15000, "everyMonths": 12, "note": "..."}], "drop": ["names of my items this car does not need"]}'
-  ].filter(x => x !== null).join('\n');
+  ].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
 }
 function parseClaudePlan(text) {
   const s = String(text || '');
@@ -1538,7 +1557,7 @@ function parseClaudePlan(text) {
 }
 function openAskClaude(vehicleId) {
   const v = vehicleById(vehicleId); if (!v) return;
-  if (!v.make) { openSheet(`${head('🤖 Check with Claude')}<div class="note">Add the car number first (Edit), so Claude knows the exact car and engine.</div>`); return; }
+  if (!v.make) { openSheet(`${head('🤖 Check with Claude')}<div class="note">Add the number (plate) first (Edit), so Claude knows the exact vehicle and engine.</div>`); return; }
   openSheet(`${head('🤖 Check with Claude')}
     <p class="hint">Claude searches online for the service schedule of <b>${esc(carLine(v))}</b>: what to replace and inspect, how often, and which oils, quantities and parts to use.</p>
     <div class="note"><b>1.</b> Tap <b>Open Claude</b>. The question is filled in for you (it's also copied: if the box is empty, paste it).<br>
@@ -1562,7 +1581,7 @@ function previewClaudePlan(vehicleId) {
   const n = changes.filter(c => c.kind !== 'same').length;
   out.innerHTML = `<h3 style="font-size:16px;margin:16px 0 6px">🔧 ${esc(plan.title)}</h3>${plan.notes ? `<p class="hint">${esc(plan.notes)}</p>` : ''}
     <ul class="list">${changes.map(c => `<li class="item" style="cursor:default"><div class="grow"><div class="t1">${esc(c.name)}</div>
-      <div class="t2" style="white-space:normal">${c.kind === 'drop' ? 'Remove: not needed for this car' : esc(intervalTxt(c.everyKm, c.everyMonths)) + (c.note ? ' · ' + esc(c.note) : '')}</div></div>
+      <div class="t2" style="white-space:normal">${c.kind === 'drop' ? 'Remove: not needed for this vehicle' : esc(intervalTxt(c.everyKm, c.everyMonths, v)) + (c.note ? ' · ' + esc(c.note) : '')}</div></div>
       <span class="pill ${c.kind === 'add' ? 'new' : c.kind === 'change' ? 'soon' : c.kind === 'drop' ? 'overdue' : 'ok'}">${({ add: 'New', change: 'Update', drop: 'Remove', same: 'OK' })[c.kind]}</span></li>`).join('')}</ul>
     <p class="hint">Check it looks right. Dates and km of when each item was last done are kept. Items not listed stay as they are.</p>
     <div class="btnrow"><button class="btn" data-act="claudeapply">${n ? `Apply ${n} change${n > 1 ? 's' : ''}` : 'Use this plan'}</button></div>`;
@@ -1602,11 +1621,12 @@ async function openCarLookup(vehicleId, plateOverride) {
         <div class="stat"><small>Last test</small><b>${car.lastTest ? fmtDate(car.lastTest) : '—'}</b></div></div></div>
       ${lic && lic.level === 'overdue' ? `<div class="note" style="color:var(--bad)">⚠️ The registry shows the license expired on <b>${fmtDate(car.testDue)}</b>. If you already renewed it, the registry may not be updated yet (it refreshes about once a month).</div>` : ''}
       ${lic && lic.level === 'soon' ? `<div class="note">📋 Test and license renewal due in ${lic.days} days (${fmtDate(car.testDue)}).</div>` : ''}
+      ${car.kind === 'motorcycle' ? `<div class="note">🏍️ The motorcycle registry has no test or license date. Set the <b>Annual test</b> item yourself (tap it → Last done).</div>` : ''}
       <div class="note">${car.recalls === null ? 'Could not check recalls right now.' : recalls.length ? `⚠️ <b>${recalls.length} open recall${recalls.length > 1 ? 's' : ''}</b> (קריאת שירות). Book it at the importer's service center; it's free:<br>${recalls.map(r => '• ' + esc(r.text) + (r.opened ? ' (' + fmtDate(r.opened) + ')' : '')).join('<br>')}` : '✅ No open recalls for this car.'}</div>
       <h3 style="font-size:16px;margin:16px 0 6px">${plan.exact ? '🔧 Service plan for this engine' : '🔧 General service plan'}</h3>
       <p class="hint">${esc(plan.title)}. ${esc(plan.notes)}${plan.exact ? '' : ' For an exact plan for this car, save and then tap <b>🤖 Check with Claude</b>.'}</p>
       <ul class="list">${changes.map(c => `<li class="item" style="cursor:default"><div class="grow"><div class="t1">${esc(c.name)}</div>
-        <div class="t2" style="white-space:normal">${c.kind === 'drop' ? 'Remove: no scheduled change for this engine' : esc(intervalTxt(c.everyKm, c.everyMonths)) + (c.note ? ' · ' + esc(c.note) : '')}</div></div>
+        <div class="t2" style="white-space:normal">${c.kind === 'drop' ? 'Remove: no scheduled change for this engine' : esc(intervalTxt(c.everyKm, c.everyMonths, v)) + (c.note ? ' · ' + esc(c.note) : '')}</div></div>
         <span class="pill ${c.kind === 'add' ? 'new' : c.kind === 'change' ? 'soon' : c.kind === 'drop' ? 'overdue' : 'ok'}">${({ add: 'New', change: 'Update', drop: 'Remove', same: 'OK' })[c.kind]}</span></li>`).join('')}</ul>
       <p class="hint">Dates and km of when each item was last done are kept. Items not listed here stay as they are.</p>
       <div class="btnrow"><button class="btn" data-act="carapply">${ch.length ? `Save car details & apply ${ch.length} change${ch.length > 1 ? 's' : ''}` : 'Save car details'}</button></div>`;
@@ -1792,7 +1812,7 @@ document.addEventListener('click', e => {
   e.preventDefault(); fn(el.dataset, el, e);
 });
 const FORMS = { tx: () => saveTx(), vehicle: saveVehicle, km: (f, form) => { const v = vehicleById(form.dataset.id), n = parseNum(f.get('km'));
-    if (n == null) return toast('Enter km'); closeSheet(); commit([put('Vehicles', { ...v, currentKm: n })]); },
+    if (n == null) return toast('Enter ' + unitWord(v)); closeSheet(); commit([put('Vehicles', { ...v, currentKm: n })]); },
   maint: saveMaint, budget: saveBudget, rec: saveRecurring, sync: saveSync, invacc: saveInvAccount, ibkr: saveIbkr };
 document.addEventListener('submit', e => {
   const form = e.target; e.preventDefault();
@@ -1810,13 +1830,17 @@ let plateTimer = null;
 $('#sheetBody').addEventListener('input', e => {
   if (e.target.id !== 'plateInput') return;
   const p = AxelCars.cleanPlate(e.target.value), hint = $('#plateHint'); clearTimeout(plateTimer);
-  if (p.length < 7) { if (hint) hint.textContent = 'Enter the car number: Axel finds the exact model, service plan, test date and recalls by itself.'; return; }
+  if (p.length < 7) { if (hint) hint.textContent = 'Enter the car or motorcycle number: Axel finds the exact model, service plan and recalls by itself.'; return; }
   plateTimer = setTimeout(async () => {
     if (hint) hint.textContent = 'Looking up ' + p + '…';
     try { const c = await AxelCars.lookup(p); if (hint && AxelCars.cleanPlate(($('#plateInput') || {}).value) === p)
-      hint.textContent = c.found ? `🚗 ${c.make} ${c.model} ${c.year}${c.trim ? ' · ' + c.trim : ''}${c.engine ? ' · ' + c.engine : ''} — Save to load its service plan` : 'No car with this number in the registry.'; }
+    { hint.textContent = c.found ? `${c.kind === 'motorcycle' ? '🏍️' : '🚗'} ${c.make} ${c.model} ${c.year}${c.trim ? ' · ' + c.trim : ''}${c.engine ? ' · ' + c.engine : ''} — Save to load its service plan` : 'No car or motorcycle with this number in the registry.';
+      const k = $('#kindInput'); if (c.found && k) k.value = c.kind === 'motorcycle' ? 'motorcycle' : 'car'; } }
     catch (err) { if (hint) hint.textContent = 'Could not reach the registry right now. You can still save.'; }
   }, 500);
+});
+$('#sheetBody').addEventListener('change', e => {
+  if (e.target.id === 'unitInput' && $('#curLabel')) $('#curLabel').textContent = e.target.value === 'hours' ? 'Current engine hours' : 'Current km';
 });
 $('#view').addEventListener('input', e => { if (e.target.id === 'search') { state.q = e.target.value; $('#txList').innerHTML = txListHTML(); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { runRecurring(); sync(false); } });
