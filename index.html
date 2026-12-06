@@ -69,7 +69,7 @@ main{padding:4px 14px calc(env(safe-area-inset-bottom) + 100px);max-width:720px;
 .day{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:14px 4px 0;display:flex;justify-content:space-between}
 .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}
 .pill.overdue{background:var(--bad-soft);color:var(--bad)}.pill.soon{background:var(--warn-soft);color:var(--warn)}
-.pill.ok{background:var(--ok-soft);color:var(--in)}.pill.new{background:var(--accent-soft);color:var(--accent)}
+.pill.ok{background:var(--ok-soft);color:var(--in)}.pill.check{background:var(--bad-soft);color:var(--bad)}.pill.new{background:var(--accent-soft);color:var(--accent)}
 .bar{height:8px;background:var(--bg);border-radius:99px;overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
 .bar i.soon{background:#f59e0b}.bar i.overdue{background:#ef4444}
@@ -239,7 +239,7 @@ function normalize(table, r) {
   const o = { ...r };
   o.id = String(o.id);
   NUM_FIELDS.forEach(f => { if (f in o) o[f] = numOrNull(o[f]); });
-  ['fullTank', 'active'].forEach(f => { if (f in o && o[f] !== null) o[f] = o[f] === true || o[f] === 'true' || o[f] === 'TRUE'; });
+  ['fullTank', 'active', 'unknown', 'critical'].forEach(f => { if (f in o && o[f] !== null) o[f] = o[f] === true || o[f] === 'true' || o[f] === 'TRUE'; });
   if (o.lastMonth) o.lastMonth = String(o.lastMonth).slice(0, 7);
   Object.keys(o).forEach(k => { if (o[k] === '') o[k] = null; });
   return o;
@@ -360,22 +360,29 @@ function maintStatus(m) {
     daysLeft = Math.round((d - now) / 864e5); pt = (now - start) / Math.max(d - start, 1);
   }
   const never = !m.lastDate && m.lastKm == null;
+  const kmOnlyNoKm = !never && m.everyKm && m.lastKm == null && !m.everyMonths;   // km-based item with a date but no km
   let level = 'ok';
-  if (never) level = 'unknown';
+  if (never) level = m.unknown ? (isCritical(m) ? 'check' : 'unk') : 'unknown';
+  else if (kmOnlyNoKm) level = 'unknown';
   else if ((kmLeft != null && kmLeft <= 0) || (daysLeft != null && daysLeft <= 0)) level = 'overdue';
   else if ((kmLeft != null && kmLeft <= (isHours(v) ? Math.max(2, m.everyKm * 0.15) : isBike(v) ? 500 : 1000)) || (daysLeft != null && daysLeft <= 30)) level = 'soon';
-  return { level, kmLeft, daysLeft, dueDate, dueKm, pct: Math.min(Math.max(pk, pt, 0), 1), never, v };
+  return { level, kmLeft, daysLeft, dueDate, dueKm, pct: Math.min(Math.max(pk, pt, 0), 1), never, v, unknown: never && !!m.unknown, kmOnlyNoKm, critical: isCritical(m) };
 }
+// Items that matter for safety, the engine or the law: Axel warns when it's not known when they were last done.
+const CRITICAL_RE = /engine oil|brake|timing|coolant|tire|tyre|chain|valve|test|טסט|insurance|ביטוח/i;
+const isCritical = m => m.critical === true || m.critical === false ? m.critical : CRITICAL_RE.test(m.name || '');
 function maintText(s) {
+  if (s.unknown) return s.critical ? 'Last done unknown · do or check it soon' : 'Last done unknown · do it at the next service';
   if (s.never) return 'Set when it was last done';
+  if (s.kmOnlyNoKm) return 'Add the ' + unitWord(s.v) + ' when it was last done';
   const parts = [];
   if (s.kmLeft != null) parts.push(s.kmLeft <= 0 ? odo(-s.kmLeft, s.v) + ' over' : 'in ' + odo(s.kmLeft, s.v));
   else if (s.dueKm != null) parts.push('at ' + odo(s.dueKm, s.v));
   if (s.daysLeft != null) parts.push(s.daysLeft <= 0 ? Math.abs(s.daysLeft) + ' days late' : s.daysLeft > 60 ? 'by ' + fmtDate(s.dueDate).slice(3) : 'in ' + s.daysLeft + ' days');
   return parts.join(' · ') || 'No interval set';
 }
-const LEVEL_ORDER = { overdue: 0, soon: 1, unknown: 2, ok: 3 };
-const LEVEL_TXT = { overdue: 'Overdue', soon: 'Soon', unknown: 'Set up', ok: 'OK' };
+const LEVEL_ORDER = { overdue: 0, check: 1, soon: 2, unknown: 3, unk: 4, ok: 5 };
+const LEVEL_TXT = { overdue: 'Overdue', check: 'Unknown', soon: 'Soon', unknown: 'Set up', unk: 'Unknown', ok: 'OK' };
 
 function fuelStats(vid) {
   const fills = db.Transactions.filter(t => t.vehicleId === vid && t.category === 'Fuel' && t.odometer && t.liters)
@@ -417,7 +424,7 @@ function viewHome() {
   const net = inc - exp;
   const nInbox = inbox().length;
 
-  const alerts = db.Maintenance.map(m => ({ m, s: maintStatus(m) })).filter(x => x.s.level === 'overdue' || x.s.level === 'soon')
+  const alerts = db.Maintenance.map(m => ({ m, s: maintStatus(m) })).filter(x => x.s.level === 'overdue' || x.s.level === 'soon' || x.s.level === 'check')
     .sort((a, b) => LEVEL_ORDER[a.s.level] - LEVEL_ORDER[b.s.level]);
 
   const byCat = {};
@@ -657,7 +664,7 @@ function saveTx() {
   const ops = [put('Transactions', row)];
   if (veh && odo && odo > (veh.currentKm || 0)) ops.push(put('Vehicles', { ...veh, currentKm: odo }));
   if (veh && d._done.length) d._done.forEach(id => { const m = db.Maintenance.find(x => x.id === id);
-    if (m) ops.push(put('Maintenance', { ...m, lastDate: d.date, lastKm: odo || veh.currentKm || null })); });
+    if (m) ops.push(put('Maintenance', { ...m, lastDate: d.date, lastKm: odo || veh.currentKm || null, unknown: false })); });
   if (d.merchant && d._remember) {
     const key = merchantKey(d.merchant);
     if (key) {
@@ -733,16 +740,20 @@ function openMaint(id, vehId) {
     <label class="field"><span>Name</span><input name="name" required value="${esc(m.name || '')}" placeholder="e.g. Engine oil & filter"></label>
     <div class="grid2"><label class="field"><span>Every (${unitWord(v)})</span><input name="everyKm" inputmode="decimal" value="${m.everyKm ?? ''}" placeholder="—"></label>
     <label class="field"><span>Every (months)</span><input name="everyMonths" inputmode="numeric" value="${m.everyMonths ?? ''}" placeholder="—"></label></div>
-    <div class="grid2"><label class="field"><span>Last done (date)</span><input type="date" name="lastDate" value="${esc(m.lastDate || '')}"></label>
+    <div class="grid2"><label class="field"><span>Last done (date)</span><input type="date" name="lastDate" max="${today()}" value="${esc(m.lastDate || '')}"></label>
     <label class="field"><span>Last done (${unitWord(v)})</span><input name="lastKm" inputmode="decimal" value="${m.lastKm ?? ''}" placeholder="${v && v.currentKm ? (isHours(v) ? v.currentKm : Math.round(v.currentKm)) : ''}"></label></div>
     <label class="field"><span>Note</span><input name="note" value="${esc(m.note || '')}" placeholder="e.g. 5W-30, 3.5 L"></label>
-    ${m.id ? `<button type="button" class="btn ghost" data-act="done" data-id="${esc(m.id)}">✓ Done today at ${odo(v && v.currentKm, v)}</button>` : ''}
+    ${m.unknown && !m.lastDate && m.lastKm == null ? `<div class="note">🤷 You marked that you don't know when this was last done.${isCritical(m) ? ' Axel warns you until it’s done.' : ''}</div>` : ''}
+    <label class="check"><input type="checkbox" name="critical" ${isCritical(m) ? 'checked' : ''}> Important (safety, engine or law): warn me if I don't know when it was done</label>
+    ${m.id ? `<button type="button" class="btn ghost" data-act="done" data-id="${esc(m.id)}">✓ Mark as done…</button>` : ''}
     <div class="btnrow">${m.id ? `<button type="button" class="btn danger" data-act="delmaint" data-id="${esc(m.id)}" style="flex:0 0 30%">Delete</button>` : ''}<button class="btn">Save</button></div></form>`);
 }
 function saveMaint(f, form) {
   const old = db.Maintenance.find(x => x.id === form.dataset.id);
   const m = { ...(old || { id: uid(), vehicleId: form.dataset.veh }), name: f.get('name').trim(), everyKm: parseNum(f.get('everyKm')),
-    everyMonths: parseNum(f.get('everyMonths')), lastDate: f.get('lastDate') || null, lastKm: parseNum(f.get('lastKm')), note: f.get('note').trim() };
+    everyMonths: parseNum(f.get('everyMonths')), lastDate: f.get('lastDate') || null, lastKm: parseNum(f.get('lastKm')), note: f.get('note').trim(),
+    critical: !!f.get('critical') };
+  if (m.lastDate || m.lastKm != null) m.unknown = false;
   if (!m.name) return toast('Give it a name');
   if (!m.everyKm && !m.everyMonths) return toast('Set ' + unitWord(vehicleById(m.vehicleId)) + ' and/or months');
   closeSheet(); commit([put('Maintenance', m)]);
@@ -751,8 +762,38 @@ function markDone(id) {
   const m = db.Maintenance.find(x => x.id === id), v = m && vehicleById(m.vehicleId);
   if (!m) return;
   if (v && v.currentKm == null && m.everyKm) { toast('Update the ' + unitWord(v) + ' first'); openKm(v.id); return; }
-  closeSheet(); commit([put('Maintenance', { ...m, lastDate: today(), lastKm: v ? v.currentKm : m.lastKm })]);
+  closeSheet(); commit([put('Maintenance', { ...m, lastDate: today(), lastKm: v ? v.currentKm : m.lastKm, unknown: false })]);
   toast('✓ ' + m.name + ' done');
+}
+// "Done" asks when: today, an earlier date (and km/hours if known), or "I don't know".
+function openDone(id) {
+  const m = db.Maintenance.find(x => x.id === id); if (!m) return;
+  const v = vehicleById(m.vehicleId), crit = isCritical(m);
+  openSheet(`<form data-form="done" data-id="${esc(m.id)}">${head('✓ ' + esc(m.name))}
+    <button type="button" class="btn" data-act="donetoday" data-id="${esc(m.id)}">Done today${v && v.currentKm != null ? ' at ' + odo(v.currentKm, v) : ''}</button>
+    <h3 style="font-size:16px;margin:20px 0 2px">Done earlier?</h3>
+    <p class="hint" style="margin:0">Pick the date${m.everyKm ? ', and the ' + unitWord(v) + ' if you know them' : ''}.</p>
+    <div class="grid2"><label class="field"><span>Date</span><input type="date" name="date" max="${today()}" value="${esc(m.lastDate || '')}"></label>
+    ${m.everyKm ? `<label class="field"><span>At ${unitWord(v)}</span><input name="km" inputmode="decimal" value="${m.lastKm ?? ''}" placeholder="optional"></label>` : '<div></div>'}</div>
+    <button class="btn ghost">Save this date</button>
+    <h3 style="font-size:16px;margin:20px 0 2px">Don't know when?</h3>
+    <p class="hint" style="margin:0 0 10px">${crit ? 'This one matters for safety, the engine or the law, so Axel will warn you on Home until it’s done.' : 'Axel won’t warn you about this one. Do it at the next service.'}</p>
+    <button type="button" class="btn ghost" data-act="doneunknown" data-id="${esc(m.id)}">🤷 I don't know when</button></form>`);
+}
+function saveDone(f, form) {
+  const m = db.Maintenance.find(x => x.id === form.dataset.id); if (!m) return;
+  const v = vehicleById(m.vehicleId), date = f.get('date') || null, kmv = f.has('km') ? parseNum(f.get('km')) : null;
+  if (!date && kmv == null) return toast('Pick the date it was done');
+  if (date && date > today()) return toast('The date can’t be in the future');
+  const ops = [put('Maintenance', { ...m, lastDate: date, lastKm: kmv, unknown: false })];
+  if (v && kmv != null && kmv > (v.currentKm || 0)) ops.push(put('Vehicles', { ...v, currentKm: kmv }));
+  closeSheet(); commit(ops);
+  toast('✓ ' + m.name + ': last done ' + [date && fmtDate(date), kmv != null && odo(kmv, v)].filter(Boolean).join(' at '));
+}
+function markUnknown(id) {
+  const m = db.Maintenance.find(x => x.id === id); if (!m) return;
+  closeSheet(); commit([put('Maintenance', { ...m, lastDate: null, lastKm: null, unknown: true })]);
+  toast(isCritical(m) ? '⚠️ ' + m.name + ': Axel will remind you to do it' : m.name + ': marked as not known');
 }
 function openVehicles() {
   const html = () => head('Vehicles') + `<ul class="list">${db.Vehicles.map(v => `<li class="item" data-act="vehicle" data-id="${esc(v.id)}"><div class="ic">${vehIcon(v)}</div>
@@ -1765,7 +1806,9 @@ const ACTIONS = {
     closeSheet(); commit([del('Vehicles', v.id), ...db.Maintenance.filter(m => m.vehicleId === v.id).map(m => del('Maintenance', m.id))]); },
   km: d => openKm(d.id),
   maint: d => openMaint(d.id, d.veh),
-  done: (d, el, e) => { e.stopPropagation(); markDone(d.id); },
+  done: (d, el, e) => { e.stopPropagation(); openDone(d.id); },
+  donetoday: d => markDone(d.id),
+  doneunknown: d => markUnknown(d.id),
   delmaint: d => { if (confirm('Delete this service item?')) { closeSheet(); commit([del('Maintenance', d.id)]); } },
   budgets: () => openBudgets(),
   budget: d => openBudget(d.id),
@@ -1813,7 +1856,7 @@ document.addEventListener('click', e => {
 });
 const FORMS = { tx: () => saveTx(), vehicle: saveVehicle, km: (f, form) => { const v = vehicleById(form.dataset.id), n = parseNum(f.get('km'));
     if (n == null) return toast('Enter ' + unitWord(v)); closeSheet(); commit([put('Vehicles', { ...v, currentKm: n })]); },
-  maint: saveMaint, budget: saveBudget, rec: saveRecurring, sync: saveSync, invacc: saveInvAccount, ibkr: saveIbkr };
+  maint: saveMaint, done: saveDone, budget: saveBudget, rec: saveRecurring, sync: saveSync, invacc: saveInvAccount, ibkr: saveIbkr };
 document.addEventListener('submit', e => {
   const form = e.target; e.preventDefault();
   const fn = FORMS[form.dataset.form]; if (fn) fn(new FormData(form), form);
