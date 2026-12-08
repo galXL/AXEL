@@ -450,6 +450,7 @@ function viewHome() {
     <div class="stat"><small>Expenses</small><b>${money(exp)}</b></div></div></div>
   ${invDueList().length ? `<button class="banner" data-act="tab" data-tab="invest" style="background:var(--warn-soft)"><span class="n" style="background:var(--warn)">${invDueList().length}</span><span class="grow"><b>Investments to update</b><br><span class="muted">${esc(invDueList().map(a => a.name).join(', '))}</span></span>›</button>` : ''}
   ${nInbox ? `<button class="banner" data-act="inbox"><span class="n">${nInbox}</span><span class="grow"><b>New from bank & Amex</b><br><span class="muted">Tap to categorize</span></span>›</button>` : ''}
+  ${tokenDueList().map(a => `<button class="banner" data-act="tab" data-tab="invest" style="background:${tokenDays(a) < 0 ? 'var(--bad-soft)' : 'var(--warn-soft)'}"><span class="n" style="background:${tokenDays(a) < 0 ? 'var(--bad)' : '#f59e0b'}">🔑</span><span class="grow"><b>Renew the ${esc(a.name)} token</b><br><span class="muted">It ${tokenWhen(a)}. Tap for the steps.</span></span>›</button>`).join('')}
   ${db.Vehicles.filter(v => (licenseState(v) || {}).level === 'overdue' || vehRecalls(v).length).map(v => `<button class="banner" data-act="pickveh" data-id="${esc(v.id)}" data-go="car" style="background:var(--bad-soft)"><span class="n" style="background:var(--bad)">!</span><span class="grow"><b>${esc(v.name)}</b><br><span class="muted">${(licenseState(v) || {}).level === 'overdue' ? 'License expired ' + fmtDate(v.testDue) : ''}${(licenseState(v) || {}).level === 'overdue' && vehRecalls(v).length ? ' · ' : ''}${vehRecalls(v).length ? vehRecalls(v).length + ' open recall(s)' : ''}</span></span>›</button>`).join('')}
   ${alerts.length ? `<div class="card"><h2>Car service</h2><ul class="list">${alerts.slice(0, 5).map(({ m, s }) => {
     const v = vehicleById(m.vehicleId);
@@ -1246,9 +1247,23 @@ function invDue(a) {
   const l = lastUpdate(a); return !l || daysBetween(l, today()) >= a.remindDays;
 }
 const invDueList = () => db.InvAccounts.filter(invDue);
+// Interactive Brokers / Interactive Israel: the Flex token expires (date kept in the account's endDate). Warn 30 days ahead.
+const IBKR_LOGIN = 'https://www.clientam.com/sso/Login';
+const tokenDays = a => a && a.kind === 'ibkr' && a.endDate && a.status !== 'closed' ? daysBetween(today(), a.endDate) : null;
+const tokenDueList = () => db.InvAccounts.filter(a => { const d = tokenDays(a); return d != null && d <= 30; });
+const tokenWhen = a => { const d = tokenDays(a); return d < 0 ? 'expired on ' + fmtDate(a.endDate) : d === 0 ? 'expires today' : 'expires on ' + fmtDate(a.endDate) + ' (in ' + d + ' day' + (d === 1 ? '' : 's') + ')'; };
+function tokenCard(a) {
+  return `<div class="duecard" style="${tokenDays(a) < 0 ? 'background:var(--bad-soft)' : ''}"><b>🔑 Renew the ${esc(a.name)} token</b>
+    <span class="muted">The connection token ${tokenWhen(a)}. Without a new one, holdings stop updating.</span>
+    <ol class="steps"><li>Log in to ${esc(a.name)} → <strong>Performance & Reports → Flex Queries</strong>.</li>
+      <li>Open <strong>Flex Web Service Configuration</strong> (⚙️) → <strong>Generate New Token</strong>, and copy it.</li>
+      <li>Tap <strong>Connection</strong> below, paste the token, check the Query ID and the new expiry date, and tap <strong>Connect & sync</strong>.</li></ol>
+    <div class="btnrow"><button class="btn small" data-act="ibkrlogin">Open ${esc(a.name)} login</button>
+    <button class="btn small ghost" data-act="ibkr">Connection</button></div></div>`;
+}
 function invStatusText(a) {
   const l = lastUpdate(a);
-  if (a.kind === 'ibkr') return l ? 'Automatic · synced ' + (l === today() ? 'today' : fmtDate(l)) : 'Automatic · waiting for first sync';
+  if (a.kind === 'ibkr') return (l ? 'Automatic · synced ' + (l === today() ? 'today' : fmtDate(l)) : 'Automatic · waiting for first sync') + (a.endDate ? (tokenDays(a) <= 30 ? ' · ⚠️ token ' + tokenWhen(a) : ' · token until ' + fmtDate(a.endDate)) : '');
   if (a.kind === 'deal') return (a.rate ? a.rate + '% a year' : 'Deal') + (a.endDate ? ' · until ' + fmtDate(a.endDate) : '');
   if (invDue(a)) return 'Update due' + (l ? ' · last ' + fmtDate(l) : '');
   return l ? 'Updated ' + fmtDate(l) : 'No report yet';
@@ -1291,7 +1306,7 @@ function viewInvest() {
     ${moneyCheckCard()}
     ${!settings.url ? '<div class="note">Connect your Google Sheet in More first — live prices and IBKR sync run there.</div>' : ''}`;
 
-  return `${due.map(a => `<div class="duecard"><b>Time to update ${esc(a.name)}</b>
+  return `${tokenDueList().map(tokenCard).join('')}${due.map(a => `<div class="duecard"><b>Time to update ${esc(a.name)}</b>
       <span class="muted">${lastUpdate(a) ? 'Last update ' + daysBetween(lastUpdate(a), today()) + ' days ago' : 'No report yet'}. Send a new report, or tap No change if nothing changed.</span>
       <div class="btnrow"><button class="btn small" data-act="invimport" data-id="${esc(a.id)}">Import report</button>
       <button class="btn small ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div></div>`).join('')}
@@ -1381,12 +1396,13 @@ function invNoChange(id) {
 }
 
 /* ---------- Interactive Brokers connection ---------- */
+const ibkrAcc = () => db.InvAccounts.find(a => a.kind === 'ibkr') || {};
 function openIbkr() {
   openSheet(`<form data-form="ibkr">${head('Connect Interactive Brokers')}
     <div class="note" id="ibkrStatus">Checking connection…</div>
     <p class="hint">One-time setup on a computer, about 5 minutes. Read-only: this can see your positions but can't trade or move money.</p>
     <ol class="steps">
-      <li>Log in to <b>IBKR Client Portal</b> → <b>Performance & Reports → Flex Queries</b>.</li>
+      <li>Log in to <b>IBKR Client Portal</b> (Interactive Israel: <a href="${IBKR_LOGIN}" target="_blank" rel="noopener">its own login page</a>) → <b>Performance & Reports → Flex Queries</b>.</li>
       <li>Under <b>Activity Flex Query</b> tap <b>+</b>. Name it <code>Axel</code>.</li>
       <li>Add the section <b>Open Positions</b> (Options: <b>Summary</b>) and tick: Symbol, Description, Asset Class, Conid, Currency, Quantity, Mark Price, Position Value, Cost Basis Money.</li>
       <li>Add the section <b>Cash Report</b> and tick: Currency, Ending Cash.</li>
@@ -1394,7 +1410,9 @@ function openIbkr() {
       <li>On the Flex Queries page open <b>Flex Web Service Configuration</b> (⚙️), turn it on, and copy the <b>Current Token</b>. Pick the longest expiry; when it expires, paste the new token here.</li>
     </ol>
     <label class="field"><span>Flex token</span><input name="flexToken" type="password" autocomplete="off"></label>
-    <label class="field"><span>Query ID</span><input name="queryId" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Query ID</span><input name="queryId" inputmode="numeric" autocomplete="off" value="${esc(ibkrAcc().note && (ibkrAcc().note.match(/Query ID (\d+)/) || [])[1] || '')}"></label>
+    <label class="field"><span>Token valid until (Activation Period end)</span><input name="tokenUntil" type="date" value="${esc(ibkrAcc().endDate || '')}"></label>
+    <p class="hint">Axel reminds you 30 days before the token expires.</p>
     <div class="btnrow"><button class="btn" id="ibkrSaveBtn">Connect & sync</button></div>
     <p class="hint">The token is kept in your Google Sheet's script settings, not on this phone. Axel syncs every morning.</p></form>`);
   investApi('investStatus').then(j => {
@@ -1406,9 +1424,13 @@ function openIbkr() {
 async function saveIbkr(f) {
   const btn = $('#ibkrSaveBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Connecting… (up to a minute)'; }
   try {
-    const j = await investApi('ibkrSave', { flexToken: f.get('flexToken').trim(), queryId: f.get('queryId').trim() });
-    closeSheet(); await sync(false); state.tab = 'invest'; render();
-    toast(`✓ Interactive Brokers connected · ${j.result ? j.result.positions : 0} positions`);
+    const queryId = f.get('queryId').trim(), until = f.get('tokenUntil');
+    const j = await investApi('ibkrSave', { flexToken: f.get('flexToken').trim(), queryId });
+    closeSheet(); await sync(false);
+    const acc = ibkrAcc();
+    if (acc.id && until) commit([put('InvAccounts', { ...acc, endDate: until, note: 'IBKR Flex token valid until ' + fmtDate(until) + ' (Query ID ' + queryId + ')' })], { silent: true });
+    state.tab = 'invest'; render();
+    toast(`✓ ${ibkrAcc().name || 'Interactive Brokers'} connected · ${j.result ? j.result.positions : 0} positions`);
   } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = 'Connect & sync'; } }
 }
 async function invRefresh() {
@@ -1961,6 +1983,7 @@ const ACTIONS = {
   doholdimport: () => doHoldImport(),
   invrefresh: () => invRefresh(),
   moneycheck: () => openMoneyCheck(),
+  ibkrlogin: () => window.open(IBKR_LOGIN, '_blank', 'noopener'),
   moneycheckopen: d => { const c = MONEY_CHECK.find(x => x.key === d.k); if (c) window.open(c.url, '_blank', 'noopener'); },
   moneychecked: () => { settings.moneyCheckedAt = today(); save('axel.settings', settings); closeSheet(); render(); toast('✓ Checked · Axel will remind you in a year'); },
   invclosed: () => openClosedAccounts(),
