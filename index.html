@@ -39,6 +39,12 @@ button{cursor:pointer}
 .dot.ok{background:#22c55e}.dot.pending{background:#f59e0b}.dot.err{background:#ef4444}
 .dot.busy{background:var(--accent);animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.3}}
+.topbtns{display:flex;align-items:center;gap:8px}
+.refresh{border:0;background:var(--card);border-radius:999px;width:32px;height:32px;padding:0;display:grid;place-items:center;
+  color:var(--muted);box-shadow:var(--shadow)}
+.refresh svg{width:17px;height:17px}
+.refresh.spin{color:var(--accent)}.refresh.spin svg{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 main{padding:4px 14px calc(env(safe-area-inset-bottom) + 100px);max-width:720px;margin:0 auto}
 .card{background:var(--card);border-radius:var(--radius);padding:16px;margin:10px 0;box-shadow:var(--shadow)}
 .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px;font-weight:600;
@@ -146,7 +152,10 @@ ol.steps{padding-left:20px;margin:8px 0;font-size:14px}ol.steps li{margin:6px 0}
 <body>
 <header class="top">
   <h1 id="title">Axel</h1>
-  <button class="sync" id="syncBtn" data-act="sync" aria-label="Sync"><span class="dot" id="syncDot"></span><span id="syncTxt">Local</span></button>
+  <div class="topbtns">
+    <button class="refresh" id="refreshBtn" data-act="refreshall" aria-label="Refresh everything" title="Refresh everything"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+    <button class="sync" id="syncBtn" data-act="sync" aria-label="Sync"><span class="dot" id="syncDot"></span><span id="syncTxt">Local</span></button>
+  </div>
 </header>
 <main id="view"></main>
 <button class="fab" id="fab" data-act="add" aria-label="Add">+</button>
@@ -224,7 +233,7 @@ function load(key, def) { try { const v = localStorage.getItem(key); return v ? 
 function save(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { toast('Could not save on this device'); } }
 
 let toastTimer;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2400); }
+function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms); }
 
 /* ============================== Store ============================== */
 let db = load('axel.db', {});
@@ -1709,7 +1718,7 @@ async function autoCarSetup(vehicleId, quiet) {
 // Once a week, refresh license date and recalls for cars with a plate (quietly).
 const carRefreshing = new Set();
 async function refreshCarsQuietly() {
-  if (typeof AxelCars === 'undefined' || !navigator.onLine) return;
+  if (typeof AxelCars === 'undefined' || !navigator.onLine || refreshingAll) return;
   for (const v of db.Vehicles) {
     if (!v.plate || carRefreshing.has(v.id)) continue;
     if (!v.plan) { carRefreshing.add(v.id); await autoCarSetup(v.id, true); continue; }
@@ -1729,6 +1738,82 @@ async function refreshCarsQuietly() {
     } catch (e) { /* offline or registry busy — try next time */ }
   }
 }
+
+/* ============================== ↻ Refresh everything ============================== */
+// The ↻ button: Sheet sync, registry re-check of every vehicle (test date, recalls, details), investment prices, app update.
+let refreshingAll = false, appUpdateAsked = false;
+const hadSW = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function syncNow() {
+  for (let i = 0; syncing && i < 150; i++) await sleep(200);
+  clearTimeout(syncTimer);
+  await sync(false);
+  return !meta.lastError;
+}
+// Re-checks every vehicle with a plate in the government registry now, ignoring the weekly wait.
+// The Annual test item is reset from the registry's license date (also clears "Unknown").
+async function refreshCarsNow() {
+  const r = { checked: 0, failed: 0, test: 0, recalls: 0, expired: 0 };
+  if (typeof AxelCars === 'undefined') return r;
+  for (const v of db.Vehicles.filter(x => x.plate)) {
+    try {
+      if (!v.plan) { (await autoCarSetup(v.id, true)) ? r.checked++ : r.failed++; continue; }
+      const car = await AxelCars.lookup(v.plate);
+      const fresh = vehicleById(v.id);
+      if (!car.found || !fresh) { r.failed++; continue; }
+      const ops = [put('Vehicles', { ...vehicleFromCar(fresh, car), plan: fresh.plan || '' })];
+      if (car.testDue) {
+        const last = testLastDate(car.testDue), note = 'License valid until ' + fmtDate(car.testDue) + ' (government registry)';
+        const t = db.Maintenance.find(m => m.vehicleId === v.id && isTestItem(m));
+        if (!t) { ops.push(put('Maintenance', { id: uid(), vehicleId: v.id, name: 'Annual test (טסט)', everyKm: null, everyMonths: 12, lastDate: last, lastKm: null, note })); r.test++; }
+        else if (t.lastDate !== last || t.unknown || t.everyMonths !== 12 || t.note !== note) {
+          ops.push(put('Maintenance', { ...t, everyKm: null, everyMonths: 12, lastDate: last, unknown: false, note })); r.test++;
+        }
+        if ((licenseState(car) || {}).level === 'overdue') r.expired++;
+      }
+      commit(ops, { silent: true });
+      r.checked++; r.recalls += (car.recalls || []).length;
+    } catch (e) { r.failed++; }
+  }
+  return r;
+}
+function setRefreshUI(on) { const b = $('#refreshBtn'); if (b) { b.classList.toggle('spin', on); b.disabled = on; } }
+async function refreshAll() {
+  if (refreshingAll) return;
+  if (!navigator.onLine) return toast('You’re offline. Connect to the internet and tap ↻ again.');
+  refreshingAll = true; setRefreshUI(true);
+  const connected = !!(settings.url && settings.token), parts = [], problems = [];
+  try {
+    // 1. Google Sheet: send what's pending, get the latest data (changes made on the other device).
+    let sheetOk = connected ? await syncNow() : false;
+    // 2. Government registry (all vehicles) and investment prices, at the same time.
+    const hasInv = connected && (meta.serverTables || []).includes('Holdings') && (db.InvAccounts.length || db.Holdings.length);
+    const [cars, inv] = await Promise.all([
+      refreshCarsNow(),
+      hasInv ? investApi('investRefresh').then(j => ({ ok: true, j }), e => ({ ok: false, e })) : null]);
+    // 3. Sheet again, so the new prices and the registry updates land on both sides.
+    if (connected) sheetOk = (await syncNow()) && sheetOk;
+    else { runRecurring(); autoCategorize(); markCardBills(true); }
+    render();
+
+    if (!connected) problems.push('Sheet not connected');
+    else if (sheetOk) parts.push('Sheet ✓'); else problems.push('Sheet: ' + (meta.lastError || 'failed'));
+    if (cars.checked) parts.push(`${cars.checked} vehicle${cars.checked > 1 ? 's' : ''} ✓` + (cars.test ? ' · test date reset' : ''));
+    if (cars.failed) problems.push(`registry: ${cars.failed} vehicle${cars.failed > 1 ? 's' : ''} not reached`);
+    if (inv) { if (inv.ok) parts.push('prices ✓' + (inv.j.ibkrError ? ' (IBKR: ' + inv.j.ibkrError + ')' : '')); else problems.push('prices: ' + inv.e.message); }
+    let msg = '↻ ' + (parts.length ? parts.join(' · ') : 'Refreshed') + (problems.length ? ' · ⚠️ ' + problems.join(' · ') : '');
+    if (cars.expired) msg += ` · ⚠️ ${cars.expired} license${cars.expired > 1 ? 's' : ''} expired`;
+    if (cars.recalls) msg += ` · ⚠️ ${cars.recalls} open recall${cars.recalls > 1 ? 's' : ''}`;
+    toast(msg, problems.length || cars.recalls || cars.expired ? 6000 : 3500);
+  } catch (e) { toast('Refresh failed: ' + (e && e.message || e)); }
+  finally { refreshingAll = false; setRefreshUI(false); }
+  // 4. New version of the app? It installs now and the page reloads by itself.
+  try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) { appUpdateAsked = true; await reg.update(); } } catch (e) {}
+}
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', () => {
+  if (!hadSW || !appUpdateAsked) return;
+  toast('New version of Axel · reloading…'); setTimeout(() => location.reload(), 1200);
+});
 
 /* ============================== Card bills on the bank account (no double counting) ============================== */
 // The monthly charge of a credit card on the bank account is a transfer: the purchases are already counted one by one.
@@ -1779,6 +1864,7 @@ const ACTIONS = {
   tab: d => { state.tab = d.tab; closeSheet(); window.scrollTo(0, 0); render(); },
   month: d => { state.month = addMonths(state.month, Number(d.d)); render(); },
   sync: () => sync(true),
+  refreshall: () => refreshAll(),
   close: () => closeSheet(),
   add: () => openTx(null, state.tab === 'car' && db.Vehicles.length ? { kind: 'car' } : {}),
   edit: d => { const t = db.Transactions.find(x => x.id === d.id); if (t) openTx(t, { inbox: isBank(t) && !t.category && t.type !== 'transfer' }); },
