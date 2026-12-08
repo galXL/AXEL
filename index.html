@@ -1327,7 +1327,7 @@ function viewInvest() {
 }
 function holdingItem(h) {
   const qty = h.quantity != null && h.price != null ? `${+h.quantity.toFixed(4)} × ${h.price.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${h.currency || ''}` : (h.currency && h.currency !== 'ILS' && h.value != null ? h.value.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ' + h.currency : '');
-  const src = h.priceSource === 'google' ? 'live' : h.priceSource === 'ibkr' ? 'IBKR' : h.priceSource === 'manual' ? 'typed in' : 'report';
+  const src = h.priceSource === 'google' ? 'live' : h.priceSource === 'tase' ? 'TASE · daily' : h.priceSource === 'ibkr' ? 'IBKR' : h.priceSource === 'manual' ? 'typed in' : 'report';
   return `<li class="item"><div class="grow"><div class="t1">${esc(h.name || h.symbol)}</div><div class="t2">${esc([h.symbol && h.symbol !== h.name ? h.symbol : '', qty, src].filter(Boolean).join(' · '))}</div></div>
     <div class="amt">${money(holdingILS(h))}</div></li>`;
 }
@@ -1496,14 +1496,23 @@ function detectHoldHeader(texts) {
   return { name, value, qty, valueText: texts[value],
     num: fNot(/מס(פר|')?\s*(ה)?(נייר|ני"ע|ני״ע|קופה|קרן|חשבון|פוליסה)|מס\.?\s*נייר|isin|security (no|number|id)|^symbol|סימול/i, [name, value]),
     type: fNot(/סוג\s*(ה)?(מוצר|קופה|קרן|חיסכון)|product type/i, [name, value]),
-    ccy: f(/מטבע|currency/i), cost: fNot(/עלות|cost/i, [value]) };
+    ccy: f(/מטבע|currency/i), cost: costCol(texts, value), costIsRate: /שער|rate|price/i.test(texts[costCol(texts, value)] || ''),
+    last: fNot(/שער\s*(אחרון|נוכחי|סגירה)|^שער$|last\s*(price|rate)|^price$|mark price/i, [name, value]) };
+}
+// Prefer a total-cost column ("עלות", "cost basis"); fall back to a per-unit cost rate ("שער עלות") and multiply later.
+function costCol(texts, value) {
+  const cols = texts.map((t, i) => /עלות|cost/i.test(t) && i !== value ? i : -1).filter(i => i >= 0);
+  return cols.find(i => !/שער|rate|price/i.test(texts[i])) ?? cols[0] ?? -1;
 }
 function toCcy(s) { s = String(s || ''); return /\$|usd|דולר/i.test(s) ? 'USD' : /€|eur|אירו|יורו/i.test(s) ? 'EUR' : /£|gbp|ליש/i.test(s) ? 'GBP' : 'ILS'; }
 function rowsToHoldings(rows, accountId) {
-  const out = {}; let map = null;
+  const out = {}; let map = null, cash = null;
   for (const raw of rows) {
     const cells = Array.from(raw || [], c => c ?? ''); const texts = cells.map(c => String(c).trim());
     if (!texts.some(Boolean)) continue;
+    // Cash available for trading (Beinleumi: "יתרה למסחר בש"ח:" followed by the amount)
+    const ci = texts.findIndex(t => /יתרה\s*(ה)?למסחר|יתרת\s*מזומן|cash balance|available cash/i.test(t));
+    if (ci >= 0 && !map) { const amt = cells.slice(ci + 1).map(cellAmount).find(v => v != null); if (amt) cash = amt; }
     const h = detectHoldHeader(texts); if (h) { map = h; continue; }
     if (!map) continue;
     let name = texts[map.name]; if (!name || /סה"כ|סה״כ|סך הכל|^total/i.test(name) || /סה"כ|סה״כ|^total/i.test(texts[0] || '')) continue;
@@ -1513,12 +1522,21 @@ function rowsToHoldings(rows, accountId) {
     const qty = map.qty >= 0 ? cellAmount(cells[map.qty]) : null;
     const ccy = /ש"ח|ש״ח|₪|שקל|ils|nis/i.test(map.valueText) ? 'ILS' : toCcy(map.ccy >= 0 ? texts[map.ccy] : '');
     const id = accountId + ':' + (num || merchantKey(name) || hash53(name));
-    const ticker = /^[A-Z]{1,5}(\.[A-Z])?$/.test(num) && (ccy === 'USD' || toCcy(map.ccy >= 0 ? texts[map.ccy] : '') === 'USD') ? num : '';
+    // US symbols → Google Finance; Israeli paper numbers (מספר נייר) → TASE prices (Maya), filled in by the Sheet script.
+    const ticker = /^[A-Z]{1,5}(\.[A-Z])?$/.test(num) && (ccy === 'USD' || toCcy(map.ccy >= 0 ? texts[map.ccy] : '') === 'USD') ? num
+      : (ccy === 'ILS' && /^\d{5,9}$/.test(num) ? 'TASE:' + num : '');
+    // Per-unit rates may be in agorot: work out the factor from value / (quantity × last rate).
+    const lastRate = map.last >= 0 ? cellAmount(cells[map.last]) : null;
+    const factor = qty && lastRate ? (Math.abs(value / (qty * lastRate) - 0.01) < 0.002 ? 0.01 : 1) : 1;
+    const costRaw = map.cost >= 0 ? cellAmount(cells[map.cost]) : null;
+    const costBasis = costRaw == null ? null : map.costIsRate ? (qty ? Math.round(qty * costRaw * factor * 100) / 100 : null) : costRaw;
     if (out[id]) { out[id].value += value; if (qty) out[id].quantity = (out[id].quantity || 0) + qty; continue; }
-    out[id] = { id, accountId, symbol: num, ticker, name, quantity: qty || null, price: null, currency: ccy, value,
-      costBasis: map.cost >= 0 ? cellAmount(cells[map.cost]) : null, priceSource: 'report', asOf: today(), priceAt: null };
+    out[id] = { id, accountId, symbol: num, ticker, name, quantity: qty || null, price: lastRate ? lastRate * factor : null, currency: ccy, value,
+      costBasis, priceSource: 'report', asOf: today(), priceAt: null };
   }
-  return Object.values(out).map(h => ({ ...h, price: h.quantity ? h.value / h.quantity : null,
+  if (cash && Object.keys(out).length) out[accountId + ':cash'] = { id: accountId + ':cash', accountId, symbol: 'CASH', ticker: '', name: 'Cash for trading (יתרה למסחר)',
+    quantity: null, price: null, currency: 'ILS', value: cash, costBasis: null, priceSource: 'report', asOf: today(), priceAt: null };
+  return Object.values(out).map(h => ({ ...h, price: h.price != null ? h.price : (h.quantity ? h.value / h.quantity : null),
     valueILS: h.currency === 'ILS' ? h.value : (fxRate(h.currency) ? Math.round(h.value * fxRate(h.currency) * 100) / 100 : null) }));
 }
 let holdImport = null;
@@ -1559,7 +1577,12 @@ function doHoldImport() {
     acc = { id: uid(), kind, name: (($('#holdNewName') || {}).value || '').trim() || INV_KINDS[kind].label, status: 'active', remindDays: INV_KINDS[kind].remind };
     accId = acc.id;
   }
-  const list = holdImport.list.map(h => ({ ...h, accountId: accId, id: h.id.replace(/^[^:]*:/, accId + ':') }));
+  const list = holdImport.list.map(h => {
+    const id = h.id.replace(/^[^:]*:/, accId + ':'), old = db.Holdings.find(x => x.id === id);
+    // Keep a ticker set earlier by hand (e.g. TLV:ESLT for a TASE stock) instead of the paper-number one.
+    const ticker = old && old.ticker && !String(old.ticker).startsWith('TASE:') ? old.ticker : h.ticker;
+    return { ...h, accountId: accId, id, ticker };
+  });
   const keep = new Set(list.map(h => h.id));
   db.Holdings.filter(h => h.accountId === accId && !keep.has(h.id)).forEach(h => ops.push(del('Holdings', h.id)));
   list.forEach(h => ops.push(put('Holdings', h)));
