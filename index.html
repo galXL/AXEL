@@ -1288,6 +1288,7 @@ function viewInvest() {
   if (!db.InvAccounts.length) return `<div class="card empty"><b>Track all your investments in one place</b>
     Interactive Brokers syncs by itself every day. For Israeli brokers, pension, gemel and hishtalmut you send Axel a report and it reads your holdings. Prices update live from Google Finance.
     <div class="btnrow"><button class="btn" data-act="invacc">+ Add an investment account</button></div></div>
+    ${moneyCheckCard()}
     ${!settings.url ? '<div class="note">Connect your Google Sheet in More first — live prices and IBKR sync run there.</div>' : ''}`;
 
   return `${due.map(a => `<div class="duecard"><b>Time to update ${esc(a.name)}</b>
@@ -1302,6 +1303,7 @@ function viewInvest() {
       <div class="ic">${INV_KINDS[a.kind] ? INV_KINDS[a.kind].icon : '📦'}</div><div class="grow"><div class="t1">${esc(a.name)}</div>
       <div class="t2">${esc(invStatusText(a))}</div></div>${invDue(a) ? '<span class="pill soon">Due</span>' : ''}<div class="amt">${money(invValue(a))}</div></li>`).join('')}</ul>
     <div class="btnrow"><button class="btn ghost" data-act="invimport">📄 Import a report</button></div></div>
+  ${moneyCheckCard()}
   ${Object.keys(byKind).length > 1 ? `<div class="card"><h2>Split</h2>${Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="barrow">
       <div class="lbl"><span>${INV_KINDS[k] ? INV_KINDS[k].icon + ' ' + INV_KINDS[k].label : esc(k)}</span><span class="muted">${money(v)} · ${total ? Math.round(v / total * 100) : 0}%</span></div>
       <div class="bar"><i style="width:${total ? v / total * 100 : 0}%"></i></div></div>`).join('')}</div>` : ''}
@@ -1413,6 +1415,37 @@ async function invRefresh() {
   toast('Refreshing prices…');
   try { const j = await investApi('investRefresh'); await sync(false); toast(j.ibkrError ? 'Prices updated · IBKR: ' + j.ibkrError : 'Prices updated ✓'); }
   catch (e) { toast(e.message); }
+}
+
+/* ---------- 🏛️ Check my money (government lookups) ---------- */
+// Har HaKesef (Ministry of Finance) lists every pension fund, gemel, hishtalmut, savings policy and dormant bank account on your ID.
+// It shows where accounts exist, not balances; the Mislaka report (swiftness) gives balances, and Axel imports it.
+const MONEY_CHECK = [
+  { key: 'harhakesef', icon: '🏛️', title: 'Har HaKesef · find all your funds', url: 'https://itur.mof.gov.il/main',
+    text: 'Free, Ministry of Finance. ID number + ID issue date. Lists every pension fund, gemel, hishtalmut and savings policy on your name (active and forgotten), and old bank accounts and deposits with no activity. It shows where the money is, not how much.' },
+  { key: 'mislaka', icon: '📊', title: 'Mislaka report · balances', url: 'https://www.swiftness.co.il/',
+    text: 'The official pension clearing house (swiftness). A small fee per report. Gives the balance, fees and track of every fund. Download it as Excel and import it here with 📄 Import a report.' },
+  { key: 'harhabituach', icon: '🛡️', title: 'Har HaBituach · insurance', url: 'https://harb.cma.gov.il/',
+    text: 'Free, Capital Market Authority. Shows every insurance policy on your name, what you pay, and double insurance.' }];
+function moneyCheckCard() {
+  const at = settings.moneyCheckedAt, due = !at || daysBetween(at, today()) >= 365;
+  return `<div class="card"><h2>🏛️ Check my money</h2>
+    <p class="hint">Ask the government which pension, gemel, hishtalmut, savings and bank accounts exist on your ID, including forgotten ones.</p>
+    <p class="hint">${at ? 'Last checked ' + fmtDate(at) + (due ? ' · time to check again' : '') : 'Not checked yet'}</p>
+    <div class="btnrow"><button class="btn${due ? '' : ' ghost'}" data-act="moneycheck">🏛️ Check my money</button></div></div>`;
+}
+function openMoneyCheck() {
+  const at = settings.moneyCheckedAt;
+  openSheet(`${head('🏛️ Check my money')}
+    <p class="hint">Do these once a year, or when you change jobs. Each one opens the official site; sign in there with your own ID.</p>
+    ${MONEY_CHECK.map((c, i) => `<div class="card" style="margin:10px 0"><b>${i + 1}. ${c.icon} ${esc(c.title)}</b>
+      <p class="hint">${esc(c.text)}</p>
+      <div class="btnrow"><button class="btn small" data-act="moneycheckopen" data-k="${c.key}">Open ${esc(c.title.split(' · ')[0])}</button></div></div>`).join('')}
+    <ol class="steps"><li>For each fund Har HaKesef finds, add it here: <b>+ Add → Pension / gemel / hishtalmut</b>.</li>
+      <li>Import the Mislaka Excel (or each fund's report) with <b>📄 Import a report</b>, or type the total.</li>
+      <li>Found an old bank account or deposit? Contact that bank to get the money.</li></ol>
+    <div class="btnrow"><button class="btn" data-act="moneychecked">✓ I checked · remind me in a year</button></div>
+    <div class="btnrow"><button class="btn ghost" data-act="invacc">+ Add a fund I found</button></div>`);
 }
 
 /* ---------- Report import (Israeli broker, pension, gemel, hishtalmut) ---------- */
@@ -1927,6 +1960,9 @@ const ACTIONS = {
   invimport: d => openInvImport(d.id),
   doholdimport: () => doHoldImport(),
   invrefresh: () => invRefresh(),
+  moneycheck: () => openMoneyCheck(),
+  moneycheckopen: d => { const c = MONEY_CHECK.find(x => x.key === d.k); if (c) window.open(c.url, '_blank', 'noopener'); },
+  moneychecked: () => { settings.moneyCheckedAt = today(); save('axel.settings', settings); closeSheet(); render(); toast('✓ Checked · Axel will remind you in a year'); },
   invclosed: () => openClosedAccounts(),
   ibkr: () => openIbkr(),
   delinvacc: d => { const a = db.InvAccounts.find(x => x.id === d.id); if (!a || !confirm(`Delete ${a.name} and its holdings?`)) return;
