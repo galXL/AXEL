@@ -1313,7 +1313,7 @@ function viewInvest() {
   <div class="card"><h2>Total value <button data-act="invrefresh">↻ Refresh</button></h2><div class="big">${money(total)}</div>
     ${change != null ? `<div class="${change < 0 ? 'neg' : 'pos'}" style="font-weight:600">${change >= 0 ? '+' : ''}${money(change)} in the last month</div>` : ''}
     ${sparkline(hist)}
-    <p class="hint">${usd ? '$1 = ₪' + usd.toFixed(3) + ' · ' : ''}${fxAt ? 'prices updated ' + new Date(fxAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Live prices start after the Sheet script update'}</p></div>
+    <p class="hint">${pricesLoading ? '<span class="dot busy" style="display:inline-block;margin-right:6px"></span>Updating live prices… · ' : ''}${usd ? '$1 = ₪' + usd.toFixed(3) + ' · ' : ''}${fxAt ? 'prices updated ' + new Date(fxAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Live prices start after the Sheet script update'}</p></div>
   <div class="card"><h2>Accounts <button data-act="invacc">+ Add</button></h2><ul class="list">${accs.map(a => `<li class="item" data-act="invopen" data-id="${esc(a.id)}">
       <div class="ic">${INV_KINDS[a.kind] ? INV_KINDS[a.kind].icon : '📦'}</div><div class="grow"><div class="t1">${esc(a.name)}</div>
       <div class="t2">${esc(invStatusText(a))}</div></div>${invDue(a) ? '<span class="pill soon">Due</span>' : ''}<div class="amt">${money(invValue(a))}</div></li>`).join('')}</ul>
@@ -1432,6 +1432,17 @@ async function saveIbkr(f) {
     state.tab = 'invest'; render();
     toast(`✓ ${ibkrAcc().name || 'Interactive Brokers'} connected · ${j.result ? j.result.positions : 0} positions`);
   } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = 'Connect & sync'; } }
+}
+// Live prices whenever the app opens or comes back to the screen (at most every 2 minutes). Holdings stay as last synced.
+let pricesLoading = false, lastLivePrices = 0;
+async function livePrices() {
+  if (!settings.url || !settings.token || pricesLoading || !navigator.onLine) return;
+  if (!(meta.serverTables || []).includes('Holdings') || !db.Holdings.some(h => h.ticker)) return;
+  if (Date.now() - lastLivePrices < 120000) return;
+  pricesLoading = true; lastLivePrices = Date.now(); if (state.tab === 'invest') render();
+  try { await investApi('investPrices'); await sync(false); }
+  catch (e) { /* offline or busy: the hourly update still runs */ }
+  finally { pricesLoading = false; if (state.tab === 'invest' || state.tab === 'home') render(); }
 }
 async function invRefresh() {
   toast('Refreshing prices…');
@@ -2031,7 +2042,7 @@ $('#sheetBody').addEventListener('change', e => {
   if (e.target.id === 'unitInput' && $('#curLabel')) $('#curLabel').textContent = e.target.value === 'hours' ? 'Current engine hours' : 'Current km';
 });
 $('#view').addEventListener('input', e => { if (e.target.id === 'search') { state.q = e.target.value; $('#txList').innerHTML = txListHTML(); } });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { runRecurring(); sync(false); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { runRecurring(); sync(false); livePrices(); } });
 window.addEventListener('online', () => sync(false));
 
 /* ============================== Start ============================== */
@@ -2039,7 +2050,7 @@ runRecurring();
 autoCategorize();
 markCardBills(true);
 render();
-sync(false);
+sync(false).then(() => livePrices());
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
