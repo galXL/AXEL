@@ -1577,9 +1577,9 @@ function openDivHow() {
     <p class="hint">One time, on a computer. You only add a section to the report Axel already reads; nothing else changes.</p>
     <ol class="steps"><li>Log in to ${esc(ib.name || 'Interactive Brokers')} → <strong>Performance & Reports → Flex Queries</strong>.</li>
       <li>Under <strong>Activity Flex Query</strong>, tap the ✏️ next to your query (<code>Axel</code>${ib.note && /Query ID (\d+)/.test(ib.note) ? ', ID ' + esc(ib.note.match(/Query ID (\d+)/)[1]) : ''}).</li>
-      <li>Under <strong>Sections</strong>, tap <strong>Cash Transactions</strong>. In Options tick <strong>Dividends</strong>, <strong>Payment in Lieu of Dividends</strong> and <strong>Withholding Tax</strong>.</li>
-      <li>Tick the fields: <strong>Currency, Symbol, Date/Time, Settle Date, Amount, Type, Transaction ID</strong> (or Select All). Save.</li>
-      <li>Leave the format (XML) and the period (Last Business Day) as they are, and tap <strong>Save Changes</strong>.</li></ol>
+      <li>Under <strong>Sections</strong>, tap <strong>Cash Transactions</strong>. Leave the <strong>Options</strong> as they are (all ticked, <strong>Detail</strong> selected). Axel keeps only dividends and withholding tax.</li>
+      <li>In the field list tick <strong>Currency, Symbol, Description, Date/Time, Settle Date, Amount, Type, Transaction ID</strong> (or <strong>Select All</strong>), then tap the green <strong>Save</strong> at the bottom right.</li>
+      <li>Back on the query page, leave the format (XML), the period (Last Business Day) and the date format as they are, and tap <strong>Save Changes</strong>.</li></ol>
     <p class="hint">The daily sync then saves each new dividend here. Dividends paid before today don't come in by themselves.</p>
     <div class="btnrow"><button class="btn" data-act="ibkrlogin">Open ${esc(ib.name || 'IBKR')} login</button></div>`);
 }
