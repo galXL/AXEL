@@ -18,11 +18,13 @@
   --accent:#0f766e; --accent-soft:#ccfbf1; --in:#15803d; --out:#16181d;
   --warn:#b45309; --warn-soft:#fef3c7; --bad:#b91c1c; --bad-soft:#fee2e2; --ok-soft:#dcfce7;
   --radius:16px; --shadow:0 1px 2px rgba(0,0,0,.04),0 2px 8px rgba(0,0,0,.04);
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647;
 }
 @media (prefers-color-scheme:dark){
   :root{ --bg:#0d0f12; --card:#171a1f; --text:#eef0f3; --muted:#9097a3; --line:#262a31;
     --accent:#2dd4bf; --accent-soft:#123b37; --in:#4ade80; --out:#eef0f3;
-    --warn:#fbbf24; --warn-soft:#3a2d0c; --bad:#f87171; --bad-soft:#3b1515; --ok-soft:#12301d; --shadow:none; }
+    --warn:#fbbf24; --warn-soft:#3a2d0c; --bad:#f87171; --bad-soft:#3b1515; --ok-soft:#12301d; --shadow:none;
+    --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263; }
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);
@@ -145,6 +147,54 @@ code{background:var(--bg);padding:1px 5px;border-radius:6px;font-size:13px;word-
 .spark{width:100%;height:52px;display:block;margin-top:10px}
 .spark polyline{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
 .spark path{fill:var(--accent-soft);opacity:.7}
+/* Invest page: hero, charts, donut */
+.hero .big{font-size:38px;line-height:1.1}
+.herotop{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px;font-weight:600}
+.eye{border:0;background:var(--bg);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--muted)}
+.chg{font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px;font-size:15px}
+.live{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
+.chips{display:flex;gap:6px;margin:14px 0 8px}
+.chips button{flex:1;border:0;background:var(--bg);border-radius:999px;padding:6px 0;font-size:13px;font-weight:600;color:var(--muted)}
+.chips button.on{background:var(--accent);color:#fff}
+.chart{position:relative;height:150px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.chart svg{width:100%;height:100%;display:block;overflow:visible}
+.chart .ln{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.chart .ar{fill:var(--accent);opacity:.12}
+.chart .bm{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+.chart .gl{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.chart .cx{position:absolute;top:0;bottom:0;width:1px;background:var(--muted);opacity:.6;display:none;pointer-events:none}
+.chart .cdot{position:absolute;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--card);transform:translate(-50%,-50%);display:none;pointer-events:none}
+.chart.scrub .cx,.chart.scrub .cdot{display:block}
+.chart .ylab{position:absolute;right:0;font-size:10px;color:var(--muted);background:color-mix(in srgb,var(--card) 80%,transparent);padding:0 2px;pointer-events:none}
+.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:8px;flex-wrap:wrap;align-items:center}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid var(--accent);vertical-align:middle;margin-right:5px}
+.legend i.bm{border-top:2px dashed var(--muted)}
+.chartempty{min-height:120px;display:grid;place-items:center;text-align:center;color:var(--muted);font-size:13px;background:var(--bg);border-radius:12px;padding:14px}
+.pie{display:flex;gap:14px;align-items:center}
+.donut{width:124px;height:124px;flex:0 0 124px}
+.donut .c1{font-size:9px;fill:var(--muted)}.donut .c2{font-size:14px;font-weight:700;fill:var(--text)}
+.pleg{flex:1;min-width:0;list-style:none;margin:0;padding:0}
+.pleg li{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--line)}
+.pleg li:last-child{border:0}
+.pleg .sw{width:10px;height:10px;border-radius:3px;flex:0 0 10px}
+.pleg .nm{flex:1;min-width:0;line-height:1.25}.pleg .nm small{display:block;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.pleg .pc{font-weight:600}
+.pleg .pc{color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mini{width:44px;height:24px;flex:0 0 44px}
+.acclist .t1{white-space:normal;line-height:1.25}
+.mini polyline{fill:none;stroke:var(--accent);stroke-width:1.6;vector-effect:non-scaling-stroke}
+.amtcol{text-align:right;font-variant-numeric:tabular-nums}
+.amtcol small{display:block;font-size:12px;font-weight:600}
+.tl{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center}
+.tl .when{font-weight:600;font-size:14px}
+.tl .sub{grid-column:1/-1;font-size:12px;color:var(--muted);margin:-2px 0 8px}
+.tl .bar{height:8px}
+.mrow{display:grid;grid-template-columns:90px 1fr 96px;gap:10px;align-items:center;padding:4px 0;font-size:14px}
+.mrow .bar{height:8px;position:relative;background:var(--bg)}
+.mrow .bar i{position:absolute;top:0;bottom:0}
+.tl .bar,.mrow .bar{margin-top:0}
+.mrow .bar i.neg{background:var(--bad)}.mrow .bar i.posb{background:var(--in)}
 .suggest{display:flex;gap:10px;align-items:flex-start;background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
 ol.steps{padding-left:20px;margin:8px 0;font-size:14px}ol.steps li{margin:6px 0}
 </style>
@@ -178,7 +228,7 @@ const CORE_TABLES = ['Transactions', 'Vehicles', 'Maintenance', 'Rules', 'Recurr
 const INV_TABLES = ['InvAccounts', 'Holdings', 'InvHistory', 'Fx'];
 const TABLES = [...CORE_TABLES, ...INV_TABLES];
 const NUM_FIELDS = ['amount', 'odometer', 'currentKm', 'everyKm', 'everyMonths', 'lastKm', 'liters', 'day', 'monthly',
-  'quantity', 'price', 'value', 'valueILS', 'costBasis', 'remindDays', 'principal', 'rate'];
+  'quantity', 'price', 'value', 'valueILS', 'costBasis', 'remindDays', 'principal', 'rate', 'dayPct', 'feeBal', 'feeDep', 'feesYtd'];
 const EXP = ['Groceries', 'Restaurants & Cafes', 'Housing', 'Bills & Utilities', 'Transport', 'Health', 'Shopping', 'Clothing',
   'Entertainment', 'Subscriptions', 'Travel', 'Gifts', 'Education', 'Fees & Charges', 'Insurance', 'Other'];
 const INC = ['Salary', 'Bonus', 'Refund', 'Investments', 'Gift', 'Other'];
@@ -1309,69 +1359,365 @@ async function investApi(action, extra = {}) {
   return j;
 }
 
+/* ---------- 📈 Invest page: live total, charts, where the money is ---------- */
+// Amounts can be hidden (👁) on the Invest page and the account pages.
+const hid = () => !!settings.hideAmounts;
+const mv = (n, dec) => hid() ? '₪ •••••' : money(n, dec);
+const shortMoney = n => { const a = Math.abs(n), s = n < 0 ? '-' : ''; return hid() ? '•••' : a >= 1e6 ? s + '₪' + (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M' : a >= 1e4 ? s + '₪' + Math.round(a / 1e3) + 'K' : s + money(a); };
+const signMoney = n => hid() ? (n >= 0 ? '▲' : '▼') : (n >= 0 ? '+' : '-') + money(Math.abs(n));
+const pctTxt = p => p == null || !isFinite(p) ? '' : (p >= 0 ? '+' : '') + p.toFixed(Math.abs(p) < 10 ? 2 : 1) + '%';
+const chgCls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : 'muted';
+const invTotal = () => sum(invAccounts(), invValue);
+const isHourRow = r => String(r.id).indexOf('h:') === 0;
+const isRepRow = r => String(r.id).indexOf('rep:') === 0;
+
+// What kind of investment each holding is (the donut's default split). Colors follow the kind, never its size.
+const ASSET_KINDS = { us: ['US stocks & ETFs', 1], mm: ['Money market fund (כספית)', 2], il: ['Israeli stocks & funds', 3], pension: ['Pension fund', 4],
+  hish: ['Keren hishtalmut', 5], gemel: ['Gemel funds', 6], cash: ['Cash', 7], deal: ['Deals', 8] };
+const fundType = a => { const s = (a.name || '') + ' ' + (a.note || ''); return /השתלמות|hishtalmut/i.test(s) ? 'hish' : /גמל|gemel/i.test(s) ? 'gemel' : 'pension'; };
+function holdingKind(h, a) {
+  if (a.kind === 'deal') return 'deal';
+  if (a.kind === 'pension') return fundType(a);
+  if (h.symbol === 'CASH') return 'cash';
+  if (/כספית|money market/i.test(h.name || '')) return 'mm';
+  return (h.currency || 'ILS') !== 'ILS' ? 'us' : 'il';
+}
+function portfolioSlices(mode) {
+  const m = {};
+  const add = (k, label, v, ci, id) => { if (!(v > 0)) return; m[k] = m[k] || { k, label, v: 0, ci, id }; m[k].v += v; };
+  invAccounts().forEach((a, ai) => {
+    if (mode === 'account') return ai < 7 ? add(a.id, a.name, invValue(a), ai + 1, a.id) : add('other', 'Other accounts', invValue(a), 8);
+    if (a.kind === 'pension' || a.kind === 'deal') {
+      if (mode === 'currency') return add('ILS', 'Shekel (₪)', invValue(a), 1);
+      const k = a.kind === 'deal' ? 'deal' : fundType(a); return add(k, ASSET_KINDS[k][0], invValue(a), ASSET_KINDS[k][1]);
+    }
+    accHoldings(a.id).forEach(h => {
+      const v = holdingILS(h);
+      if (mode === 'currency') { const c = h.currency || 'ILS'; return add(c, c === 'ILS' ? 'Shekel (₪)' : c === 'USD' ? 'US dollar ($)' : c, v, c === 'ILS' ? 1 : c === 'USD' ? 2 : 3); }
+      const k = holdingKind(h, a); add(k, ASSET_KINDS[k][0], v, ASSET_KINDS[k][1]);
+    });
+  });
+  return Object.values(m).sort((a, b) => b.v - a.v);
+}
+function donut(slices, centerLabel) {
+  const total = sum(slices, s => s.v); if (!total) return '';
+  const R = 46, C = 2 * Math.PI * R, gap = slices.length > 1 ? 1.6 : 0; let off = 0;
+  const arcs = slices.map(s => { const len = s.v / total * C;
+    const a = `<circle r="${R}" cx="60" cy="60" fill="none" stroke="var(--s${s.ci})" stroke-width="18" stroke-dasharray="${Math.max(0.01, len - gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)"><title>${esc(s.label)} · ${Math.round(s.v / total * 100)}%</title></circle>`;
+    off += len; return a; }).join('');
+  return `<svg class="donut" viewBox="0 0 120 120" role="img" aria-label="Portfolio split">${arcs}<text class="c1" x="60" y="55" text-anchor="middle">${esc(centerLabel)}</text><text class="c2" x="60" y="72" text-anchor="middle">${shortMoney(total)}</text></svg>`;
+}
+function pieLegend(slices, act) {
+  const total = sum(slices, s => s.v);
+  return `<ul class="pleg">${slices.map(s => `<li${act && s.id ? ` data-act="${act}" data-id="${esc(s.id)}" style="cursor:pointer"` : ''}><span class="sw" style="background:var(--s${s.ci})"></span><span class="nm">${esc(s.label)}<small>${hid() ? '' : mv(s.v)}</small></span>
+    <span class="pc">${Math.round(s.v / total * 100)}%</span></li>`).join('')}</ul>`;
+}
+
+// History: real points only. Daily snapshots ("2026-12-09:<id>"), reported balances ("rep:"), hourly points ("h:") for 1D.
+const RANGES = { '1D': 1, '1W': 7, '1M': 31, '1Y': 366, 'All': 1e5 };
+const hourTs = id => { const m = String(id).match(/^h:(\d{4})-(\d{2})-(\d{2})T(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], 30).getTime() : 0; };
+const dayTs = d => parseISO(d).getTime() + 18 * 36e5;
+function liveValueOf(id) {
+  if (id === 'total') return invTotal();
+  if (id === 'bench:SPY') { const h = db.Holdings.find(x => x.ticker === 'SPY' && x.price); return h ? h.price : null; }
+  const a = db.InvAccounts.find(x => x.id === id); return a ? invValue(a) : null;
+}
+// Real points of one account by date: daily snapshots and reported balances (a report wins on its date), before today.
+function accDaily(id) {
+  const by = {}; db.InvHistory.filter(r => r.accountId === id && r.valueILS > 0 && r.date && !isHourRow(r) && r.date < today()).forEach(r => { if (!(r.date in by) || isRepRow(r)) by[r.date] = r.valueILS; });
+  return Object.keys(by).sort().map(d => ({ d, v: by[d] }));
+}
+// The total over time = each account's latest real value on that date (nothing before an account's first real point).
+// It starts on the first day Axel knew at least 90% of today's money, so adding accounts doesn't draw fake jumps.
+function totalDaily(range) {
+  const accs = invAccounts().filter(a => a.kind !== 'deal'), per = accs.map(a => ({ a, p: accDaily(a.id), now: invValue(a) }));
+  const nowTotal = sum(per, x => x.now) || 1, dates = [...new Set(per.flatMap(x => x.p.map(q => q.d)))].sort();
+  const at = (x, d) => { let v = null; x.p.forEach(q => { if (q.d <= d && daysBetween(q.d, d) <= 400) v = q.v; }); return v; };
+  const rows = dates.map(d => { let v = 0, known = 0; per.forEach(x => { const y = at(x, d); if (y != null) { v += y; known += x.now; } }); return { d, v, cover: known / nowTotal }; });
+  const first = rows.findIndex(r => r.cover >= 0.9), days = RANGES[range] || 31;
+  return (first < 0 ? [] : rows.slice(first)).filter(r => daysBetween(r.d, today()) <= days).map(r => ({ t: dayTs(r.d), v: r.v }));
+}
+function seriesFor(id, range) {
+  const live = liveValueOf(id); let pts;
+  if (id === 'total' && range !== '1D') pts = totalDaily(range);
+  else if (range === '1D') {
+    const cut = Date.now() - 26 * 36e5;
+    pts = db.InvHistory.filter(r => r.accountId === 'hour:' + id && r.valueILS > 0).map(r => ({ t: hourTs(r.id), v: r.valueILS })).filter(p => p.t >= cut);
+  } else {
+    const days = RANGES[range] || 31;
+    pts = accDaily(id).filter(q => daysBetween(q.d, today()) <= days).map(q => ({ t: dayTs(q.d), v: q.v }));
+  }
+  pts.sort((a, b) => a.t - b.t);
+  if (live != null && live > 0) pts.push({ t: Date.now(), v: live, live: true });
+  return pts;
+}
+// Change over a range, counted account by account from its first real point in the range — so adding an account isn't a "gain".
+function rangeChange(id, range) {
+  const ids = id === 'total' ? invAccounts().map(a => a.id) : [id];
+  let ch = 0, base = 0, n = 0;
+  ids.forEach(x => { const p = seriesFor(x, range); if (p.length < 2) return; ch += p[p.length - 1].v - p[0].v; base += p[0].v; n++; });
+  return n ? { ch, pct: base ? ch / base * 100 : null } : null;
+}
+function benchChange(pts, range) {
+  if (pts.length < 2) return null;
+  const b = seriesFor('bench:SPY', range === '1D' ? '1D' : 'All').filter(p => p.t >= pts[0].t - 36e5); if (b.length < 2) return null;
+  return { pct: (b[b.length - 1].v / b[0].v - 1) * 100, pts: b };
+}
+const CHARTS = {};
+function areaChart(cid, pts, bench, range) {
+  if (pts.length < 2) return `<div class="chartempty">📈 The chart fills in as Axel collects real points — one an hour while the app or the hourly update runs.<br>Come back later today.</div>`;
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t || t0 + 1, span = t1 - t0 || 1;
+  const bp = bench && bench.pts.length >= 2 ? bench.pts.filter(p => p.t <= t1 + 36e5).map(p => ({ t: Math.max(p.t, t0), v: pts[0].v * p.v / bench.pts[0].v })) : [];
+  const vals = pts.map(p => p.v).concat(bp.map(p => p.v));
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.12 || hi * 0.002 || 1; lo -= pad; hi += pad;
+  const W = 300, H = 150, X = t => ((t - t0) / span) * W, Y = v => H - ((v - lo) / (hi - lo)) * H;
+  const line = pts.map(p => X(p.t).toFixed(1) + ',' + Y(p.v).toFixed(1)).join(' ');
+  const bline = bp.map(p => X(p.t).toFixed(1) + ',' + Y(p.v).toFixed(1)).join(' ');
+  CHARTS[cid] = { pts, t0, span, lo, hi };
+  const yl = v => (hi - lo) / hi < 0.06 ? money(v) : shortMoney(v);
+  const fmtT = t => { const d = new Date(t); return range === '1D' ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+  return `<div class="chart" data-chart="${cid}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      <line class="gl" x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}"/>
+      <path class="ar" d="M0,${H} L${line.replace(/ /g, ' L')} L${W},${H} Z"/>
+      ${bline ? `<polyline class="bm" points="${bline}"/>` : ''}<polyline class="ln" points="${line}"/></svg>
+      ${hid() ? '' : `<span class="ylab" style="top:0">${yl(hi - pad)}</span><span class="ylab" style="bottom:0">${yl(lo + pad)}</span>`}
+      <div class="cx"></div><div class="cdot"></div></div>
+    <div class="axis"><span>${fmtT(t0)}</span><span>Now</span></div>
+    ${bp.length ? `<div class="legend"><span><i></i>${cid === 'total' ? 'Your investments' : 'This account'}</span><span><i class="bm"></i>S&P 500, same starting amount</span></div>` : ''}`;
+}
+// Drag a finger (or the mouse) across a chart to read any point.
+function chartScrub(e) {
+  const el = e.target.closest && e.target.closest('.chart'); if (!el) return;
+  const c = CHARTS[el.dataset.chart]; if (!c) return;
+  const r = el.getBoundingClientRect(), fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), t = c.t0 + fx * c.span;
+  let best = c.pts[0]; c.pts.forEach(p => { if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p; });
+  const x = (best.t - c.t0) / c.span * 100, y = (1 - (best.v - c.lo) / (c.hi - c.lo)) * 100;
+  el.classList.add('scrub');
+  el.querySelector('.cx').style.left = x + '%'; const d = el.querySelector('.cdot'); d.style.left = x + '%'; d.style.top = y + '%';
+  const v = document.querySelector(`[data-cv="${el.dataset.chart}"]`), s = document.querySelector(`[data-cs="${el.dataset.chart}"]`);
+  if (v) v.textContent = mv(best.v);
+  if (s) { const ch = best.v - c.pts[0].v; s.className = 'chg muted';
+    s.textContent = best.live ? 'Now' : new Date(best.t).toLocaleString('en-GB', c.span <= 2 * 864e5 ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }); }
+}
+function chartUnscrub(e) {
+  const el = e.target.closest && e.target.closest('.chart'); if (!el) return;
+  el.classList.remove('scrub');
+  const v = document.querySelector(`[data-cv="${el.dataset.chart}"]`), s = document.querySelector(`[data-cs="${el.dataset.chart}"]`);
+  if (v && v.dataset.def) v.textContent = v.dataset.def;
+  if (s && s.dataset.def != null) { s.innerHTML = s.dataset.def; s.className = s.dataset.cls || 'chg'; }
+}
+document.addEventListener('pointermove', chartScrub);
+document.addEventListener('pointerdown', chartScrub);
+document.addEventListener('pointerleave', e => { if (e.target.classList && e.target.classList.contains('chart')) chartUnscrub(e); }, true);
+document.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') chartUnscrub(e); });
+document.addEventListener('pointercancel', chartUnscrub);
+
+// Since yesterday: current value vs the last daily snapshot before today.
+function prevSnap(id) { return db.InvHistory.filter(r => r.accountId === id && r.date && r.date < today() && r.valueILS > 0 && !isHourRow(r) && !isRepRow(r)).sort((a, b) => b.date.localeCompare(a.date))[0]; }
+function dayChange(a) { if (a.kind === 'deal') return null; const p = prevSnap(a.id); return p ? invValue(a) - p.valueILS : null; }
+function holdingProfit(h) {
+  if (h.costBasis == null || h.value == null || h.symbol === 'CASH') return null;
+  const fx = h.currency && h.currency !== 'ILS' ? fxRate(h.currency) : 1; if (!fx) return null;
+  return { ils: (h.value - h.costBasis) * fx, cost: h.costBasis * fx, pct: h.costBasis ? (h.value / h.costBasis - 1) * 100 : null };
+}
+function accProfit(a) {
+  const ps = accHoldings(a.id).map(holdingProfit).filter(Boolean); if (!ps.length) return null;
+  const ils = sum(ps, p => p.ils), cost = sum(ps, p => p.cost); return { ils, cost, pct: cost ? ils / cost * 100 : null };
+}
+const ytdOf = a => { const m = String(a.note || '').match(/return (-?\d+(?:\.\d+)?)% this year/); return m ? Number(m[1]) : null; };
+
+// When the money can be used.
+function liquidityOf(a) {
+  const s = (a.name || '') + ' ' + (a.note || '');
+  if (a.kind === 'ibkr' || a.kind === 'broker') return { key: '0now', when: 'Now', sub: 'Stocks and funds: sell any trading day, money arrives in 1–2 business days' };
+  if (a.kind === 'deal') return { key: a.endDate ? '1' + a.endDate : '9deal', when: a.endDate ? fmtDate(a.endDate) : 'End of the deal', sub: 'When the deal ends' };
+  if (/גמל להשקעה|lehashkaa/i.test(s)) return { key: '0now', when: 'Now', sub: 'Gemel lehashkaa: any time, with 25% tax on the real profit (no tax if taken as a monthly pension from 60)' };
+  if (a.endDate) return daysBetween(today(), a.endDate) <= 0 ? { key: '0now', when: 'Now', sub: 'Withdrawable now' }
+    : { key: '1' + a.endDate, when: fmtDate(a.endDate), sub: fundType(a) === 'hish' ? 'Keren hishtalmut: tax-free withdrawal from this date' : 'Withdrawable from this date' };
+  if (fundType(a) === 'hish') return { key: '2hish', when: '6 years after opening', sub: 'Keren hishtalmut: tax-free after 6 years' };
+  if (fundType(a) === 'gemel') return { key: '3gemel', when: 'Age 60', sub: 'Kupat gemel: from age 60 (the severance part can be taken when you leave a job, with tax)' };
+  return { key: '4ret', when: 'Retirement', sub: 'Pension fund: paid as a monthly pension from retirement age' };
+}
+function liquidityCard(accs, total) {
+  const g = {}; accs.forEach(a => { const l = liquidityOf(a); g[l.key] = g[l.key] || { ...l, v: 0, names: [] }; g[l.key].v += invValue(a); g[l.key].names.push(a.name.split(' (')[0].split(' · ')[0]); });
+  const rows = Object.values(g).sort((a, b) => a.key.localeCompare(b.key));
+  return `<div class="card"><h2>💧 When can I use it</h2><div class="tl">${rows.map(r => `<span class="when">${esc(r.when)}</span>
+    <div class="bar" style="margin:0"><i style="width:${total ? r.v / total * 100 : 0}%"></i></div><span class="amt">${mv(r.v)}</span>
+    <span class="sub">${esc(r.names.join(', '))} · ${esc(r.sub)}</span>`).join('')}</div></div>`;
+}
+// Fees in ₪ (pension, gemel, hishtalmut — read from the fund PDFs).
+function feeInfo(a) {
+  if (a.feeBal == null && a.feeDep == null) return null;
+  const year = invValue(a) * (a.feeBal || 0) / 100 + (a.principal || 0) * 12 * (a.feeDep || 0) / 100;
+  return { year, ytd: a.feesYtd, txt: `${+(a.feeBal || 0)}% of the balance · ${+(a.feeDep || 0)}% of deposits` };
+}
+function feesCard(accs) {
+  const funds = accs.filter(a => a.kind === 'pension'); if (!funds.length) return '';
+  const known = funds.filter(feeInfo), yr = sum(known, a => feeInfo(a).year);
+  return `<div class="card"><h2>🧾 Fees in ₪</h2>${known.length ? `<div class="big" style="font-size:26px">${mv(yr)}<span class="muted" style="font-size:14px;font-weight:500"> a year</span></div>` : ''}
+    <ul class="list">${funds.map(a => { const f = feeInfo(a); return `<li class="item" data-act="invopen" data-id="${esc(a.id)}"><div class="grow"><div class="t1">${esc(a.name)}</div>
+      <div class="t2">${f ? esc(f.txt) + (f.ytd != null ? ' · ' + mv(f.ytd) + ' so far this year' : '') : 'Not in the report you sent · the yearly report (דוח שנתי) has it'}</div></div>
+      <div class="amt">${f ? '≈ ' + mv(f.year) + '/yr' : '—'}</div></li>`; }).join('')}</ul>
+    <p class="hint">Stocks and ETFs: the fund's yearly fee is already taken out of its price. Broker commissions aren't counted here.</p></div>`;
+}
+// Dividends (Interactive Brokers, from the Flex query's Cash Transactions section).
+function dividendsCard() {
+  const ib = db.InvAccounts.find(a => a.kind === 'ibkr' && a.status !== 'closed'); if (!ib) return '';
+  const rows = db.InvHistory.filter(r => r.accountId === 'div:ibkr' && r.date).sort((a, b) => b.date.localeCompare(a.date));
+  if (!rows.length) return `<div class="card"><h2>💵 Dividends</h2><p class="hint">No dividends seen yet. Axel reads them from your ${esc(ib.name)} report: add the <strong>Cash Transactions</strong> section to the Flex query once, and every dividend shows up here.</p>
+    <div class="btnrow"><button class="btn small ghost" data-act="divhow">How to add it</button></div></div>`;
+  const y = today().slice(0, 4), yr = sum(rows.filter(r => r.date.slice(0, 4) === y), r => r.valueILS), l12 = sum(rows.filter(r => daysBetween(r.date, today()) <= 365), r => r.valueILS);
+  const by = {}; rows.forEach(r => { const k = r.date + ':' + (String(r.id).split(':')[2] || ''); by[k] = by[k] || { date: r.date, sym: String(r.id).split(':')[2] || '', v: 0 }; by[k].v += r.valueILS; });
+  return `<div class="card"><h2>💵 Dividends</h2><div class="row2" style="margin-top:0"><div class="stat"><small>This year (after tax)</small><b>${mv(yr)}</b></div><div class="stat"><small>Last 12 months</small><b>${mv(l12)}</b></div></div>
+    <ul class="list" style="margin-top:8px">${Object.values(by).slice(0, 6).map(d => `<li class="item" style="cursor:default"><div class="grow"><div class="t1">${esc(d.sym)}</div><div class="t2">${fmtDate(d.date)}</div></div><div class="amt">${mv(d.v, 2)}</div></li>`).join('')}</ul></div>`;
+}
+function openDivHow() {
+  const ib = ibkrAcc();
+  openSheet(`${head('Add dividends to the IBKR report')}
+    <p class="hint">One time, on a computer. You only add a section to the report Axel already reads; nothing else changes.</p>
+    <ol class="steps"><li>Log in to ${esc(ib.name || 'Interactive Brokers')} → <strong>Performance & Reports → Flex Queries</strong>.</li>
+      <li>Under <strong>Activity Flex Query</strong>, tap the ✏️ next to your query (<code>Axel</code>${ib.note && /Query ID (\d+)/.test(ib.note) ? ', ID ' + esc(ib.note.match(/Query ID (\d+)/)[1]) : ''}).</li>
+      <li>Under <strong>Sections</strong>, tap <strong>Cash Transactions</strong>. In Options tick <strong>Dividends</strong>, <strong>Payment in Lieu of Dividends</strong> and <strong>Withholding Tax</strong>.</li>
+      <li>Tick the fields: <strong>Currency, Symbol, Date/Time, Settle Date, Amount, Type, Transaction ID</strong> (or Select All). Save.</li>
+      <li>Leave the format (XML) and the period (Last Business Day) as they are, and tap <strong>Save Changes</strong>.</li></ol>
+    <p class="hint">The daily sync then saves each new dividend here. Dividends paid before today don't come in by themselves.</p>
+    <div class="btnrow"><button class="btn" data-act="ibkrlogin">Open ${esc(ib.name || 'IBKR')} login</button></div>`);
+}
+// Month by month: each account's change over the month (includes new deposits), so adding an account doesn't count.
+function monthResults() {
+  const res = {};
+  db.InvAccounts.filter(a => a.status !== 'closed' && a.kind !== 'deal').forEach(a => {
+    const by = {}; db.InvHistory.filter(r => r.accountId === a.id && r.valueILS > 0 && r.date && !isHourRow(r) && r.date < today()).forEach(r => { if (!(r.date in by) || isRepRow(r)) by[r.date] = r.valueILS; });
+    const pts = Object.keys(by).sort().map(d => ({ d, v: by[d] })); pts.push({ d: today(), v: invValue(a) });
+    [...new Set(pts.map(p => p.d.slice(0, 7)))].forEach(m => {
+      const inM = pts.filter(p => p.d.slice(0, 7) === m), before = pts.filter(p => p.d < m + '-01' && daysBetween(p.d, m + '-01') <= 35).pop();
+      const start = before || inM[0], end = inM[inM.length - 1]; if (start === end) return;
+      res[m] = (res[m] || 0) + end.v - start.v;
+    });
+  });
+  return Object.entries(res).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 12);
+}
+function monthsCard() {
+  const rows = monthResults(); if (!rows.length) return '';
+  const max = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
+  return `<div class="card"><h2>📅 Month by month</h2>${rows.map(([m, v]) => `<div class="mrow"><span>${parseISO(m + '-01').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}${m === today().slice(0, 7) ? ' <span class="muted">· so far</span>' : ''}</span>
+    <div class="bar" style="margin:0"><i class="${v < 0 ? 'neg' : 'posb'}" style="left:${v < 0 ? 50 - Math.abs(v) / max * 50 : 50}%;width:${Math.abs(v) / max * 50}%"></i></div><span class="amt ${chgCls(v)}" style="text-align:right">${signMoney(v)}</span></div>`).join('')}
+    <p class="hint">Change in value each month, including new deposits. Starts from when Axel began saving real history (no made-up past).</p></div>`;
+}
+function profitCard(accs) {
+  const stockAccs = accs.filter(a => a.kind === 'ibkr' || a.kind === 'broker').map(a => ({ a, p: accProfit(a) })).filter(x => x.p);
+  const closed = db.InvAccounts.filter(a => a.status === 'closed' && a.kind === 'deal' && a.principal && a.endDate);
+  if (!stockAccs.length && !closed.length) return '';
+  const ils = sum(stockAccs, x => x.p.ils), cost = sum(stockAccs, x => x.p.cost);
+  return `<div class="card"><h2>📊 Profit since bought</h2>${stockAccs.length ? `<div class="big ${chgCls(ils)}" style="font-size:26px">${signMoney(ils)} <span style="font-size:15px">${pctTxt(cost ? ils / cost * 100 : null)}</span></div>
+    <p class="hint" style="margin-top:2px">Stocks and funds now vs what you paid (${mv(cost)}). Not counting dividends you already received.</p>
+    <ul class="list">${stockAccs.map(({ a, p }) => `<li class="item" data-act="invopen" data-id="${esc(a.id)}"><div class="ic">${INV_KINDS[a.kind].icon}</div><div class="grow"><div class="t1">${esc(a.name)}</div><div class="t2">Paid ${mv(p.cost)}</div></div>
+      <div class="amtcol"><span class="amt ${chgCls(p.ils)}">${signMoney(p.ils)}</span><small class="${chgCls(p.ils)}">${pctTxt(p.pct)}</small></div></li>`).join('')}</ul>` : ''}
+    ${closed.map(a => { const back = (a.note || '').match(/got back ₪([\d,]+)/); const got = back ? toNum(back[1]) : dealValue(a);
+      return `<p class="hint">🤝 ${esc(a.name)} (closed): ${mv(a.principal)} → ${mv(got)} · <span class="pos">${signMoney(got - a.principal)}</span> realized</p>`; }).join('')}</div>`;
+}
+function accSeriesMini(a) { const p = seriesFor(a.id, '1M'); if (p.length < 2) return ''; const v = p.map(x => x.v), lo = Math.min(...v), hi = Math.max(...v), s = hi - lo || 1;
+  return `<svg class="mini" viewBox="0 0 100 30" preserveAspectRatio="none"><polyline points="${p.map((x, i) => (i / (p.length - 1) * 100).toFixed(1) + ',' + (27 - (x.v - lo) / s * 24).toFixed(1)).join(' ')}"/></svg>`; }
+function accRow(a) {
+  const d = dayChange(a), base = d != null ? invValue(a) - d : 0;
+  return `<li class="item" data-act="invopen" data-id="${esc(a.id)}"><div class="ic">${INV_KINDS[a.kind] ? INV_KINDS[a.kind].icon : '📦'}</div>
+    <div class="grow"><div class="t1">${esc(a.name)}</div><div class="t2">${esc(invStatusText(a))}</div></div>${invDue(a) ? '<span class="pill soon">Due</span>' : accSeriesMini(a)}
+    <div class="amtcol"><span class="amt">${a.kind === 'pension' && invEstimate(a) ? '≈ ' : ''}${mv(invValue(a))}</span>${d ? `<small class="${chgCls(d)}">${signMoney(d)}${base ? ' · ' + pctTxt(d / base * 100) : ''}</small>` : ''}</div></li>`;
+}
+function liveLine() {
+  const usd = fxRate('USD'), at = (db.Fx.find(x => x.id === 'USD') || {}).updatedAt;
+  const fresh = at && Date.now() - new Date(at).getTime() < 20 * 6e4;
+  return `<div class="live"><span class="dot ${pricesLoading ? 'busy' : fresh ? 'ok' : ''}"></span>${pricesLoading ? 'Updating live prices…' : at ? (fresh ? 'Live · ' : 'Prices from ') + new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Live prices start after the Sheet script update'}${usd ? ' · $1 = ₪' + usd.toFixed(3) : ''}</div>`;
+}
+const rangeChips = (c, cur) => `<div class="chips">${Object.keys(RANGES).map(r => `<button class="${r === cur ? 'on' : ''}" data-act="invrange" data-c="${c}" data-r="${r}">${r}</button>`).join('')}</div>`;
+function chartReadout(cid, ch, range, bench) {
+  const lbl = { '1D': 'today', '1W': 'this week', '1M': 'this month', '1Y': 'this year', 'All': 'since Axel started tracking' }[range];
+  const def = ch ? `${signMoney(ch.ch)} (${pctTxt(ch.pct)}) ${lbl}${bench ? ` <span class="muted">· S&P 500 ${pctTxt(bench.pct)}</span>` : ''}` : `<span class="muted">${lbl}</span>`;
+  const cls = 'chg ' + (ch ? chgCls(ch.ch) : '');
+  return `<div class="${cls}" data-cs="${cid}" data-cls="${cls}" data-def="${esc(def)}">${def}</div>`;
+}
+
 function viewInvest() {
   const accs = invAccounts();
-  const due = invDueList();
-  const total = sum(accs, invValue);
-  const hist = db.InvHistory.filter(h => h.accountId === 'total').sort((a, b) => a.date.localeCompare(b.date)).slice(-120);
-  // Change over the last month, per account (so adding a new account doesn't count as a gain).
-  let change = null;
-  accs.forEach(a => {
-    const past = db.InvHistory.filter(h => h.accountId === a.id && daysBetween(h.date, today()) >= 28).sort((x, y) => y.date.localeCompare(x.date))[0];
-    if (past && past.valueILS != null) change = (change || 0) + invValue(a) - past.valueILS;
-  });
-  const usd = fxRate('USD');
-  const fxAt = (db.Fx.find(x => x.id === 'USD') || {}).updatedAt;
-  const top = db.Holdings.filter(h => accs.some(a => a.id === h.accountId) && h.symbol !== 'CASH' && h.priceSource !== 'manual').sort((a, b) => holdingILS(b) - holdingILS(a)).slice(0, 6);
-  const byKind = {}; accs.forEach(a => { byKind[a.kind] = (byKind[a.kind] || 0) + invValue(a); });
-
   if (!db.InvAccounts.length) return `<div class="card empty"><b>Track all your investments in one place</b>
     Interactive Brokers syncs by itself every day. For Israeli brokers, pension, gemel and hishtalmut you send Axel a report and it reads your holdings. Prices update live from Google Finance.
     <div class="btnrow"><button class="btn" data-act="invacc">+ Add an investment account</button></div></div>
     ${moneyCheckCard()}
     ${!settings.url ? '<div class="note">Connect your Google Sheet in More first — live prices and IBKR sync run there.</div>' : ''}`;
-
+  const total = invTotal(), range = state.invRange || '1M', mode = state.pieMode || 'kind';
+  const dayCh = accs.map(dayChange).filter(v => v != null), day = dayCh.length ? sum(dayCh) : null;
+  const pts = seriesFor('total', range), bench = benchChange(pts, range), ch = rangeChange('total', range);
+  const slices = portfolioSlices(mode);
+  const top = db.Holdings.filter(h => accs.some(a => a.id === h.accountId) && h.symbol !== 'CASH' && h.priceSource !== 'manual').sort((a, b) => holdingILS(b) - holdingILS(a)).slice(0, 6);
+  const added = accs.filter(a => { const f = (accDaily(a.id)[0] || {}).d; return a.kind !== 'deal' && (!f ? pts.length > 1 : pts.length && dayTs(f) >= pts[0].t + 12 * 36e5); });
   return `${tokenDueList().map(tokenCard).join('')}${reportsBanner()}
-  <div class="card"><h2>Total value <button data-act="invrefresh">↻ Refresh</button></h2><div class="big">${money(total)}</div>
-    ${change != null ? `<div class="${change < 0 ? 'neg' : 'pos'}" style="font-weight:600">${change >= 0 ? '+' : ''}${money(change)} in the last month</div>` : ''}
-    ${sparkline(hist)}
+  <div class="card hero"><div class="herotop"><span>Total investments</span><span><button class="eye" data-act="hideamt" aria-label="Hide amounts">${hid() ? '🙈 Show' : '👁 Hide'}</button></span></div>
+    <div class="big" data-cv="total" data-def="${esc(mv(total))}">${mv(total)}</div>
+    ${day != null ? `<div class="chg ${chgCls(day)}">${signMoney(day)} (${pctTxt(total - day ? day / (total - day) * 100 : null)}) since yesterday</div>` : ''}
+    ${liveLine()}
+    ${rangeChips('total', range)}${areaChart('total', pts, bench, range)}
+    ${chartReadout('total', ch, range, bench)}
+    ${added.length && range !== '1D' ? `<p class="hint">The line jumps where accounts were added (${esc(added.map(a => a.name.split(' (')[0].split(' · ')[0]).join(', '))}). The change above counts only real growth.</p>` : ''}
     ${accs.some(a => a.kind === 'pension' && invEstimate(a)) ? '<p class="hint">≈ Pension funds between reports are estimated from your past reports.</p>' : ''}
-    <p class="hint">${pricesLoading ? '<span class="dot busy" style="display:inline-block;margin-right:6px"></span>Updating live prices… · ' : ''}${usd ? '$1 = ₪' + usd.toFixed(3) + ' · ' : ''}${fxAt ? 'prices updated ' + new Date(fxAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Live prices start after the Sheet script update'}</p></div>
-  <div class="card"><h2>Accounts <button data-act="invacc">+ Add</button></h2><ul class="list">${accs.map(a => `<li class="item" data-act="invopen" data-id="${esc(a.id)}">
-      <div class="ic">${INV_KINDS[a.kind] ? INV_KINDS[a.kind].icon : '📦'}</div><div class="grow"><div class="t1">${esc(a.name)}</div>
-      <div class="t2">${esc(invStatusText(a))}</div></div>${invDue(a) ? '<span class="pill soon">Due</span>' : ''}<div class="amt">${a.kind === 'pension' && invEstimate(a) ? '≈ ' : ''}${money(invValue(a))}</div></li>`).join('')}</ul>
+    <div class="btnrow"><button class="btn small ghost" data-act="invrefresh">↻ Refresh now</button></div></div>
+  <div class="card"><h2>Where your money is</h2>
+    <div class="seg">${[['kind', 'Kind'], ['account', 'Account'], ['currency', 'Currency']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="piemode" data-k="${k}">${l}</button>`).join('')}</div>
+    <div class="pie">${donut(slices, 'Total')}${pieLegend(slices, mode === 'account' ? 'invopen' : '')}</div></div>
+  <div class="card"><h2>Accounts <button data-act="invacc">+ Add</button></h2><ul class="list acclist">${accs.map(accRow).join('')}</ul>
     <div class="btnrow"><button class="btn ghost" data-act="invimport">📄 Import a report</button><button class="btn ghost" data-act="reports">📋 Reports</button></div></div>
-  ${moneyCheckCard()}
-  ${Object.keys(byKind).length > 1 ? `<div class="card"><h2>Split</h2>${Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="barrow">
-      <div class="lbl"><span>${INV_KINDS[k] ? INV_KINDS[k].icon + ' ' + INV_KINDS[k].label : esc(k)}</span><span class="muted">${money(v)} · ${total ? Math.round(v / total * 100) : 0}%</span></div>
-      <div class="bar"><i style="width:${total ? v / total * 100 : 0}%"></i></div></div>`).join('')}</div>` : ''}
+  ${profitCard(accs)}
+  ${monthsCard()}
+  ${liquidityCard(accs, total)}
+  ${feesCard(accs)}
+  ${dividendsCard()}
   ${top.length ? `<div class="card"><h2>Biggest holdings</h2><ul class="list">${top.map(holdingItem).join('')}</ul></div>` : ''}
+  ${moneyCheckCard()}
   ${db.InvAccounts.some(a => a.status === 'closed') ? `<p class="hint" style="text-align:center"><a href="#" data-act="invclosed">Show closed accounts</a></p>` : ''}`;
 }
 function holdingItem(h) {
   const qty = h.quantity != null && h.price != null ? `${+h.quantity.toFixed(4)} × ${h.price.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${h.currency || ''}` : (h.currency && h.currency !== 'ILS' && h.value != null ? h.value.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ' + h.currency : '');
   const src = h.priceSource === 'google' ? 'live' : h.priceSource === 'tase' ? 'TASE · daily' : h.priceSource === 'ibkr' ? 'IBKR' : h.priceSource === 'manual' ? 'typed in' : 'report';
-  return `<li class="item"><div class="grow"><div class="t1">${esc(h.name || h.symbol)}</div><div class="t2">${esc([h.symbol && h.symbol !== h.name ? h.symbol : '', qty, src].filter(Boolean).join(' · '))}</div></div>
-    <div class="amt">${money(holdingILS(h))}</div></li>`;
+  const p = holdingProfit(h), dp = h.dayPct != null && h.priceSource === 'google' && h.symbol !== 'CASH' ? h.dayPct : null;
+  return `<li class="item" style="cursor:default"><div class="grow"><div class="t1">${esc(h.name || h.symbol)}</div><div class="t2">${esc([h.symbol && h.symbol !== h.name ? h.symbol : '', hid() ? '' : qty, src].filter(Boolean).join(' · '))}</div>
+    ${p ? `<div class="t2">Since bought <span class="${chgCls(p.ils)}">${signMoney(p.ils)} (${pctTxt(p.pct)})</span></div>` : ''}</div>
+    <div class="amtcol"><span class="amt">${mv(holdingILS(h))}</span>${dp != null ? `<small class="${chgCls(dp)}">${pctTxt(dp)} today</small>` : ''}</div></li>`;
 }
 
 function openInvAccount(id) {
   const a = db.InvAccounts.find(x => x.id === id); if (!a) return;
-  const hs = accHoldings(a.id);
-  const html = () => `${head(esc(a.name))}
-    <div class="big">${money(invValue(a))}</div><p class="hint">${esc((INV_KINDS[a.kind] || {}).label || '')} · ${esc(invStatusText(a))}</p>
-    ${a.kind === 'deal' ? `<div class="note">${money(a.principal || 0)} at ${a.rate || 0}% a year from ${fmtDate(a.startDate)}${a.endDate ? ' to ' + fmtDate(a.endDate) : ''}. Value = amount + interest earned so far.</div>` : ''}
+  if (state.accOpen !== id) { state.accOpen = id; state.accRange = null; }
+  const html = () => {
+    const hs = accHoldings(a.id), val = invValue(a), d = dayChange(a);
+    const range = state.accRange || (a.kind === 'pension' ? 'All' : '1M');
+    const pts = a.kind === 'deal' ? [] : seriesFor(a.id, range), bench = a.kind === 'ibkr' || a.kind === 'broker' ? benchChange(pts, range) : null;
+    const prof = accProfit(a), f = feeInfo(a), liq = liquidityOf(a), ytd = ytdOf(a);
+    const hsl = hs.filter(h => holdingILS(h) > 0), hslices = hsl.slice(0, 7).map((h, i) => ({ k: h.id, label: h.symbol === 'CASH' ? 'Cash' : (h.currency || 'ILS') !== 'ILS' && h.symbol ? h.symbol : (h.name || h.symbol), v: holdingILS(h), ci: i + 1 }));
+    if (hsl.length > 7) hslices.push({ k: 'o', label: 'Other', v: sum(hsl.slice(7), holdingILS), ci: 8 });
+    return `${head(esc(a.name))}
+    <div class="big" data-cv="acc" data-def="${esc(mv(val))}">${a.kind === 'pension' && invEstimate(a) ? '≈ ' : ''}${mv(val)}</div>
+    ${d ? `<div class="chg ${chgCls(d)}">${signMoney(d)} (${pctTxt(val - d ? d / (val - d) * 100 : null)}) since yesterday</div>` : ''}
+    <p class="hint">${esc((INV_KINDS[a.kind] || {}).label || '')} · ${esc(invStatusText(a))}</p>
+    ${a.kind !== 'deal' ? `${rangeChips('acc', range)}${areaChart('acc', pts, bench, range)}${chartReadout('acc', rangeChange(a.id, range), range, bench)}` : ''}
+    <div class="row2">${prof ? `<div class="stat"><small>Profit since bought</small><b class="${chgCls(prof.ils)}">${signMoney(prof.ils)}</b> <small class="${chgCls(prof.ils)}">${pctTxt(prof.pct)} on ${mv(prof.cost)}</small></div>` : ''}
+      ${ytd != null ? `<div class="stat"><small>Return this year (report)</small><b class="${chgCls(ytd)}">${pctTxt(ytd)}</b></div>` : ''}
+      ${f ? `<div class="stat"><small>Fees ≈ a year</small><b>${mv(f.year)}</b><small>${esc(f.txt)}</small></div>` : ''}
+      <div class="stat"><small>💧 Can use it</small><b style="font-size:15px">${esc(liq.when)}</b></div></div>
+    ${a.kind === 'deal' ? `<div class="note">${mv(a.principal || 0)} at ${a.rate || 0}% a year from ${fmtDate(a.startDate)}${a.endDate ? ' to ' + fmtDate(a.endDate) : ''}. Value = amount + interest earned so far.</div>` : ''}
     ${a.kind === 'ibkr' ? `<div class="btnrow"><button class="btn ghost" data-act="ibkr">Connection</button><button class="btn ghost" data-act="invrefresh">↻ Sync now</button></div>` : ''}
     ${a.kind === 'pension' ? estimateNote(a) : ''}
-    ${a.kind === 'pension' && a.endDate ? `<p class="hint">💧 Withdrawable from ${fmtDate(a.endDate)}${daysBetween(today(), a.endDate) <= 0 ? ' · available now' : ''}</p>` : ''}
     ${a.kind === 'pension' ? `<div class="btnrow"><button class="btn" data-act="invimport" data-id="${esc(a.id)}">📄 Import PDF</button><button class="btn ghost" data-act="balentry" data-id="${esc(a.id)}">Enter balance</button></div>
       <div class="btnrow"><button class="btn ghost" data-act="reporthow" data-k="inv:${esc(a.id)}">How to get the report</button><button class="btn ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div>`
     : a.kind !== 'ibkr' && a.kind !== 'deal' ? `<div class="btnrow"><button class="btn" data-act="invimport" data-id="${esc(a.id)}">Import report</button><button class="btn ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div>
       <div class="btnrow"><button class="btn ghost" data-act="reporthow" data-k="inv:${esc(a.id)}">How to get the report</button></div>` : ''}
-    ${hs.length ? `<ul class="list" style="margin-top:12px">${hs.map(holdingItem).join('')}</ul>` : (a.kind === 'deal' ? '' : '<div class="empty">No holdings yet.</div>')}
+    ${hslices.length > 1 ? `<div class="card" style="margin:14px 0 0"><h2>Holdings split</h2><div class="pie">${donut(hslices, 'Holdings')}${pieLegend(hslices)}</div></div>` : ''}
+    ${hs.length && a.kind !== 'pension' ? `<ul class="list" style="margin-top:12px">${hs.map(holdingItem).join('')}</ul>` : (a.kind === 'deal' || a.kind === 'pension' ? '' : '<div class="empty">No holdings yet.</div>')}
     <div class="btnrow"><button class="btn ghost" data-act="invacc" data-id="${esc(a.id)}">Edit account</button></div>`;
+  };
   openSheet(html(), () => { if (db.InvAccounts.some(x => x.id === id)) $('#sheetBody').innerHTML = html(); });
 }
+// While the Invest tab is on screen, keep prices live (the server is asked at most every 2 minutes).
+setInterval(() => { if (document.visibilityState === 'visible' && state.tab === 'invest') livePrices(); }, 30000);
+
 function openInvAccountForm(id, kind) {
   const a = db.InvAccounts.find(x => x.id === id) || { kind: kind || 'broker', status: 'active' };
   const k = a.kind;
@@ -1480,12 +1826,10 @@ async function invRefresh() {
 
 /* ---------- 🏛️ Check my money (government lookups) ---------- */
 // Har HaKesef (Ministry of Finance) lists every pension fund, gemel, hishtalmut, savings policy and dormant bank account on your ID.
-// It shows where accounts exist, not balances; the Mislaka report (swiftness) gives balances, and Axel imports it.
+// It shows where accounts exist, not balances; each fund's own report (PDF) gives the balance, and Axel reads it.
 const MONEY_CHECK = [
   { key: 'harhakesef', icon: '🏛️', title: 'Har HaKesef · find all your funds', url: 'https://itur.mof.gov.il/main',
     text: 'Free, Ministry of Finance. ID number + ID issue date. Lists every pension fund, gemel, hishtalmut and savings policy on your name (active and forgotten), and old bank accounts and deposits with no activity. It shows where the money is, not how much.' },
-  { key: 'mislaka', icon: '📊', title: 'Mislaka report · balances', url: 'https://www.swiftness.co.il/',
-    text: 'The official pension clearing house (swiftness). A small fee per report. Gives the balance, fees and track of every fund. Download it as Excel and import it here with 📄 Import a report.' },
   { key: 'harhabituach', icon: '🛡️', title: 'Har HaBituach · insurance', url: 'https://harb.cma.gov.il/',
     text: 'Free, Capital Market Authority. Shows every insurance policy on your name, what you pay, and double insurance.' }];
 function moneyCheckCard() {
@@ -1503,7 +1847,7 @@ function openMoneyCheck() {
       <p class="hint">${esc(c.text)}</p>
       <div class="btnrow"><button class="btn small" data-act="moneycheckopen" data-k="${c.key}">Open ${esc(c.title.split(' · ')[0])}</button></div></div>`).join('')}
     <ol class="steps"><li>For each fund Har HaKesef finds, add it here: <b>+ Add → Pension / gemel / hishtalmut</b>.</li>
-      <li>Import the Mislaka Excel (or each fund's report) with <b>📄 Import a report</b>, or type the total.</li>
+      <li>Import each fund's report (PDF) with <b>📄 Import a report</b>.</li>
       <li>Found an old bank account or deposit? Contact that bank to get the money.</li></ol>
     <div class="btnrow"><button class="btn" data-act="moneychecked">✓ I checked · remind me in a year</button></div>
     <div class="btnrow"><button class="btn ghost" data-act="invacc">+ Add a fund I found</button></div>`);
@@ -1684,7 +2028,7 @@ function rowNums(lines, i) {
 const dmyIso = (d, m, y) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 function parseFundReport(lines, fileName = '') {
   const all = lines.join('\n') + '\n' + fileName;
-  const r = { provider: '', type: '', balance: null, asOf: null, start: null, deposit: null, liquidity: null, ytd: null };
+  const r = { provider: '', type: '', balance: null, asOf: null, start: null, deposit: null, liquidity: null, ytd: null, feeBal: null, feeDep: null, feesYtd: null };
   r.provider = /הראל|harel/i.test(all) ? 'Harel' : /מנורה|menora/i.test(all) ? 'Menora' : /אנליסט|analyst/i.test(all) ? 'Analyst' : /מגדל/.test(all) ? 'Migdal'
     : /כלל/.test(all) ? 'Clal' : /הפניקס/.test(all) ? 'Phoenix' : /אלטשולר/.test(all) ? 'Altshuler' : /מיטב/.test(all) ? 'Meitav' : /מור\b/.test(all) ? 'More' : /ילין/.test(all) ? 'Yelin Lapidot' : '';
   r.type = /השתלמות/.test(all) ? 'hishtalmut' : /גמל להשקעה/.test(all) ? 'gemel-invest' : /קרן הפנסיה|קרן פנסיה|תכנית פנסיה/.test(all) ? 'pension' : /קופת גמל|קופת הגמל|גמל/.test(all) ? 'gemel' : '';
@@ -1714,6 +2058,14 @@ function parseFundReport(lines, fileName = '') {
   if (li >= 0) { const m = (lines[li] + ' ' + (lines[li + 1] || '')).match(/(\d{2})\/(\d{2})\/(\d{4})/); if (m) r.liquidity = dmyIso(m[1], m[2], m[3]); }
   const yi = lines.findIndex(l => /מתחילת שנה/.test(l) && /תשואה/.test(l));
   if (yi >= 0) { const m = (lines[yi + 1] || '').match(/(-?\d+(?:\.\d+)?)%/); if (m) r.ytd = Number(m[1]); }
+  // Fees: "שיעור דמי ניהול מצבירה: 0.18%" inline, or a header row with both rates and the percentages on the next line.
+  const fb = all.match(/דמי ניהול מצבירה[:\s]*(\d+(?:\.\d+)?)%/), fd = all.match(/דמי ניהול מהפקד(?:ה|ות)[:\s]*(\d+(?:\.\d+)?)%/);
+  if (fb) r.feeBal = Number(fb[1]); if (fd) r.feeDep = Number(fd[1]);
+  if (r.feeBal == null) { const hi = lines.findIndex(l => /דמי ניהול מצבירה/.test(l) && /מהפקד/.test(l));
+    if (hi >= 0) { const pc = (lines[hi + 1] || '').match(/\d+(?:\.\d+)?(?=%)/g); if (pc && pc.length >= 2) { r.feeBal = Number(pc[0]); r.feeDep = Number(pc[1]); } } }
+  // Fees paid this year: the "דמי ניהול" row of the yearly summary (its numbers sit on the line above; the last one is the total).
+  const fi = lines.findIndex((l, i) => /^דמי ניהול$/.test(l.trim()) && pureNums(lines[i - 1]) && (lines[i - 1].match(NUM_RE) || []).length >= 2);
+  if (fi >= 0) { const n = lines[fi - 1].match(NUM_RE).map(toNum); r.feesYtd = Math.abs(n[n.length - 1]); }
   return r;
 }
 const FUND_TYPE_LABEL = { pension: 'Pension fund', hishtalmut: 'Keren hishtalmut', 'gemel-invest': 'Gemel lehashkaa', gemel: 'Kupat gemel' };
@@ -1756,7 +2108,7 @@ function renderPdfImport() {
     const ok = r.balance && r.asOf;
     return `<div class="card" style="margin:12px 0 0"><b>${esc([r.provider, FUND_TYPE_LABEL[r.type]].filter(Boolean).join(' · ') || it.file.name)}</b>
       ${ok ? `<div class="row2" style="margin-top:8px"><div class="stat"><small>Balance</small><b>${money(r.balance)}</b></div><div class="stat"><small>As of</small><b>${fmtDate(r.asOf)}</b></div></div>
-        <p class="hint">${[r.start != null ? 'Start of year ' + money(r.start) : '', r.deposit ? 'Monthly deposit ' + money(r.deposit) : '', r.ytd != null ? 'Return this year ' + r.ytd + '%' : '', r.liquidity ? 'Withdrawable from ' + fmtDate(r.liquidity) : ''].filter(Boolean).join(' · ')}</p>
+        <p class="hint">${[r.start != null ? 'Start of year ' + money(r.start) : '', r.deposit ? 'Monthly deposit ' + money(r.deposit) : '', r.ytd != null ? 'Return this year ' + r.ytd + '%' : '', r.liquidity ? 'Withdrawable from ' + fmtDate(r.liquidity) : '', r.feeBal != null ? 'Fees ' + r.feeBal + '% of balance / ' + (r.feeDep || 0) + '% of deposits' : '', r.feesYtd != null ? money(r.feesYtd) + ' fees this year' : ''].filter(Boolean).join(' · ')}</p>
         <label class="field"><span>Save to</span><select data-pdfacc="${i}">${accs.map(a => opt(a.id, a.name, it.accId)).join('')}${opt('__new', '+ New account: ' + ([r.provider, FUND_TYPE_LABEL[r.type]].filter(Boolean).join(' ') || 'fund'), it.accId)}</select></label>`
       : `<div class="note" style="color:var(--bad)">Couldn’t find the balance${r.asOf ? '' : ' and date'} in this PDF. Send it to Claude so Axel can learn this report’s layout, or use Enter balance.</div>`}</div>`;
   }).join('') + (pdfImport.items.some(it => it.rep && it.rep.balance && it.rep.asOf && !it.err) ? `<div class="btnrow"><button class="btn" data-act="pdfsave">Save ${pdfImport.items.filter(it => it.rep && it.rep.balance && it.rep.asOf && !it.err).length > 1 ? 'all' : ''}</button></div>` : '');
@@ -1774,7 +2126,8 @@ function savePdfReports() {
     ops.push(put('InvHistory', { id: 'rep:' + accId + ':' + r.asOf, date: r.asOf, accountId: accId, valueILS: r.balance }));
     const jan1 = r.asOf.slice(0, 4) + '-01-01';
     if (r.start != null && r.start > 0 && r.asOf > jan1) ops.push(put('InvHistory', { id: 'rep:' + accId + ':' + jan1, date: jan1, accountId: accId, valueILS: r.start }));
-    ops.push(put('InvAccounts', { ...a, lastReport: today(), principal: r.deposit || (r.type === 'gemel-invest' ? 0 : a.principal) || null, endDate: r.liquidity || a.endDate || null }));
+    ops.push(put('InvAccounts', { ...a, lastReport: today(), principal: r.deposit || (r.type === 'gemel-invest' ? 0 : a.principal) || null, endDate: r.liquidity || a.endDate || null,
+      ...(r.feeBal != null ? { feeBal: r.feeBal, feeDep: r.feeDep || 0 } : {}), ...(r.feesYtd != null ? { feesYtd: r.feesYtd } : {}) }));
     names.push(a.name);
   });
   if (!ops.length) return;
@@ -1848,7 +2201,7 @@ function openInvImport(accountId) {
     <label class="field"><span>Which account is this report for?</span><select id="holdAcc">${accs.map(a => opt(a.id, a.name, accountId || (accs[0] || {}).id)).join('')}
       ${opt('__new_broker', '+ New Israeli broker / bank account', accs.length ? '' : '__new_broker')}${opt('__new_pension', '+ New pension / gemel / hishtalmut', '')}</select></label>
     <div class="note"><b>Getting the file:</b><br>🏦 <b>Broker / bank:</b> on the website open your portfolio (תיק ניירות ערך / יתרות) and tap <b>Excel / ייצוא</b>.<br>
-      🧓 <b>Pension, gemel, hishtalmut:</b> the <b>PDF</b> from the fund's personal area (you can choose several at once), the fund's Excel, or the Mislaka report.</div>
+      🧓 <b>Pension, gemel, hishtalmut:</b> the <b>PDF</b> from the fund's personal area (you can choose several at once), or the fund's Excel.</div>
     <label class="btn" style="display:block;text-align:center">Choose file…<input type="file" id="holdFile" multiple accept=".pdf,application/pdf,.xlsx,.xls,.csv,.html,.htm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
     <p class="hint">Axel replaces this account's holdings with what's in the file, so it always shows your latest position. Fund PDFs: Axel reads the balance, its date, the start-of-year balance and the monthly deposit.</p>
     <div id="holdResult"></div>`);
@@ -2330,6 +2683,10 @@ const ACTIONS = {
   moneycheckopen: d => { const c = MONEY_CHECK.find(x => x.key === d.k); if (c) window.open(c.url, '_blank', 'noopener'); },
   moneychecked: () => { settings.moneyCheckedAt = today(); save('axel.settings', settings); closeSheet(); render(); toast('✓ Checked · Axel will remind you in a year'); },
   invclosed: () => openClosedAccounts(),
+  invrange: d => { if (d.c === 'acc') { state.accRange = d.r; if (sheetRefresh) sheetRefresh(); } else { state.invRange = d.r; render(); } },
+  piemode: d => { state.pieMode = d.k; render(); },
+  hideamt: () => { settings.hideAmounts = !settings.hideAmounts; save('axel.settings', settings); render(); },
+  divhow: () => openDivHow(),
   ibkr: () => openIbkr(),
   delinvacc: d => { const a = db.InvAccounts.find(x => x.id === d.id); if (!a || !confirm(`Delete ${a.name} and its holdings?`)) return;
     closeSheet(); commit([del('InvAccounts', a.id), ...db.Holdings.filter(h => h.accountId === a.id).map(h => del('Holdings', h.id)),
