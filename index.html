@@ -1363,7 +1363,8 @@ function openInvAccount(id) {
     ${a.kind === 'deal' ? `<div class="note">${money(a.principal || 0)} at ${a.rate || 0}% a year from ${fmtDate(a.startDate)}${a.endDate ? ' to ' + fmtDate(a.endDate) : ''}. Value = amount + interest earned so far.</div>` : ''}
     ${a.kind === 'ibkr' ? `<div class="btnrow"><button class="btn ghost" data-act="ibkr">Connection</button><button class="btn ghost" data-act="invrefresh">↻ Sync now</button></div>` : ''}
     ${a.kind === 'pension' ? estimateNote(a) : ''}
-    ${a.kind === 'pension' ? `<div class="btnrow"><button class="btn" data-act="balentry" data-id="${esc(a.id)}">Enter balance</button><button class="btn ghost" data-act="invimport" data-id="${esc(a.id)}">Import report</button></div>
+    ${a.kind === 'pension' && a.endDate ? `<p class="hint">💧 Withdrawable from ${fmtDate(a.endDate)}${daysBetween(today(), a.endDate) <= 0 ? ' · available now' : ''}</p>` : ''}
+    ${a.kind === 'pension' ? `<div class="btnrow"><button class="btn" data-act="invimport" data-id="${esc(a.id)}">📄 Import PDF</button><button class="btn ghost" data-act="balentry" data-id="${esc(a.id)}">Enter balance</button></div>
       <div class="btnrow"><button class="btn ghost" data-act="reporthow" data-k="inv:${esc(a.id)}">How to get the report</button><button class="btn ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div>`
     : a.kind !== 'ibkr' && a.kind !== 'deal' ? `<div class="btnrow"><button class="btn" data-act="invimport" data-id="${esc(a.id)}">Import report</button><button class="btn ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div>
       <div class="btnrow"><button class="btn ghost" data-act="reporthow" data-k="inv:${esc(a.id)}">How to get the report</button></div>` : ''}
@@ -1511,9 +1512,12 @@ function openMoneyCheck() {
 /* ---------- 📋 Reports: everything Axel needs, one monthly reminder ---------- */
 const FUND_SITES = [
   { re: /הראל|harel|צבא הקבע|חסכון לצבא/i, name: 'Harel', url: 'https://www.harel-group.co.il/personal-info',
-    login: 'harel-group.co.il → אזור אישי → ID number + mobile, code by SMS' },
-  { re: /מנורה|menora/i, name: 'Menora Mivtachim', url: 'https://www.menoramivt.co.il/', login: 'menoramivt.co.il → אזור אישי → ID number + mobile, code by SMS' },
-  { re: /אנליסט|analyst/i, name: 'Analyst', url: 'https://www.analyst.co.il/', login: 'analyst.co.il → אזור אישי (or call them)' }];
+    login: 'harel-group.co.il → אזור אישי → ID number + mobile, code by SMS',
+    pdf: 'Open the fund (קרן הפנסיה שלי / קרן ההשתלמות שלי) and download or print its <strong>מידע אישי</strong> page as PDF.' },
+  { re: /מנורה|menora/i, name: 'Menora Mivtachim', url: 'https://www.menoramivt.co.il/', login: 'menoramivt.co.il → אזור אישי → ID number + mobile, code by SMS',
+    pdf: 'Open the fund and download its latest report (דוח רבעוני / דוח שנתי) as PDF.' },
+  { re: /אנליסט|analyst/i, name: 'Analyst', url: 'https://amitim.analyst.co.il/', login: 'amitim.analyst.co.il → אזור אישי',
+    pdf: 'Open the fund details page and print it: <strong>Ctrl+P → Save as PDF</strong> (on iPhone: Share → Print → pinch out → Share → Save to Files).' }];
 const fundSite = a => FUND_SITES.find(f => f.re.test((a.provider || '') + ' ' + a.name + ' ' + (a.note || ''))) || null;
 const monthStart = (d = today()) => d.slice(0, 8) + '01';
 const lastImported = acc => db.Transactions.filter(t => t.account === acc && t.source === 'bank:file').reduce((m, t) => t.date > m ? t.date : m, '');
@@ -1559,10 +1563,10 @@ function reportsList() {
       link: f ? ['Open ' + f.name, f.url] : null,
       steps: inactive ? ['This account is inactive, so its balance doesn’t grow with deposits. Call or email the fund (details in the account note) and ask for the balance.',
           'You can ask to move it into one of your active funds, so it doesn’t sit forgotten.', 'Here: <strong>Enter balance</strong> with the amount and the date they give you.']
-        : [(f ? 'Log in: ' + f.login + '.' : 'Log in to the fund’s personal area.'), 'Open this fund and note the <strong>balance (יתרה צבורה / סה"כ חיסכון)</strong> and its date (<strong>נכון לתאריך</strong>). The monthly deposit (<strong>הפקדה חודשית</strong>) helps too.',
-          'Tip: the quarterly or annual report also shows the balance at the <strong>start of the period</strong>. Enter it as the earlier balance and Axel learns your monthly growth right away.',
-          'Here: <strong>Enter balance</strong>. Between reports Axel shows an estimate (≈) based on what it learned.'],
-      actions: [['balentry', 'Enter balance', a.id], ['invnochange', 'No change', a.id]] });
+        : [(f ? 'Log in: ' + f.login + '.' : 'Log in to the fund’s personal area.'), f && f.pdf ? f.pdf : 'Open the fund and download its latest report as PDF.',
+          'Here: <strong>📄 Import PDF</strong> and choose the file (you can choose all your fund PDFs at once). Axel reads the balance, its date, the start-of-year balance and the monthly deposit, and matches each PDF to its fund.',
+          'Between reports Axel shows an estimate (≈) learned from your reports. If a PDF can’t be read, <strong>Enter balance</strong> still works, and you can send that PDF to Claude to teach Axel its layout.'],
+      actions: [['invimport', '📄 Import PDF', a.id], ['balentry', 'Enter balance', a.id], ['invnochange', 'No change', a.id]] });
   });
   const mc = settings.moneyCheckedAt, mok = mc && daysBetween(mc, T) < 365;
   list.push({ key: 'moneycheck', icon: '🏛️', title: 'Check my money (government)', freq: 'Every year', due: !mok,
@@ -1628,6 +1632,145 @@ function estimateNote(a) {
   if (e) return `<div class="note">≈ <b>Estimated ${money(e.value)}</b>: last report ${money(e.base)} on ${fmtDate(e.baseDate)} + ${money(e.slope)}/month × ${e.months.toFixed(1)} months (${e.method}). The next report replaces the estimate.</div>`;
   if (pts.length === 1 && !(a.principal > 0)) return `<div class="note">One report so far. Add the monthly deposit or an earlier balance and Axel will estimate the value between reports.</div>`;
   return '';
+}
+
+/* ---------- PDF reports from pension / gemel / hishtalmut funds ---------- */
+// pdf.js turns the PDF into text pieces with positions; we rebuild the lines right-to-left (Hebrew order),
+// then read the balance, its date, the start-of-year balance, the monthly deposit and the liquidity date.
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+let pdfjsP = null;
+function loadPdfjs() {
+  if (!pdfjsP) pdfjsP = import(PDFJS + 'pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; return m; })
+    .catch(e => { pdfjsP = null; throw new Error('Could not load the PDF reader (are you online?)'); });
+  return pdfjsP;
+}
+async function pdfLines(file, password) {
+  const pdfjs = await loadPdfjs();
+  let doc;
+  try { doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), password: password || undefined }).promise; }
+  catch (e) { if (e && e.name === 'PasswordException') { const err = new Error(password ? 'WRONG_PASSWORD' : 'NEED_PASSWORD'); throw err; } throw e; }
+  const lines = [];
+  for (let n = 1; n <= Math.min(doc.numPages, 4); n++) {
+    const tc = await (await doc.getPage(n)).getTextContent();
+    const rows = [];
+    tc.items.filter(i => i.str && i.str.trim()).forEach(i => {
+      const y = i.transform[5], x = i.transform[4];
+      let r = rows.find(r => Math.abs(r.y - y) <= 3); if (!r) rows.push(r = { y, items: [] });
+      r.items.push({ x, s: i.str.trim() });
+    });
+    rows.sort((a, b) => b.y - a.y).forEach(r => lines.push(r.items.sort((a, b) => b.x - a.x).map(i => i.s).join(' ')));
+  }
+  return lines;
+}
+const MONEY_RE = /-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+\.\d{2}(?!\d)/g;
+const NUM_RE = /-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?/g;
+const toNum = s => Number(String(s).replace(/[₪,\s]/g, ''));
+// Numbers of a table row: on the label's own line, or (when the PDF puts them a bit higher/lower) on the line just above/below.
+const pureNums = l => !!l && /^[\d,.\-\s₪%]+$/.test(l) && /\d/.test(l);
+function rowNums(lines, i) {
+  const own = lines[i].match(NUM_RE); if (own && own.length >= 2) return own.map(toNum);
+  if (pureNums(lines[i - 1])) return lines[i - 1].match(NUM_RE).map(toNum);
+  if (pureNums(lines[i + 1])) return lines[i + 1].match(NUM_RE).map(toNum);
+  return own ? own.map(toNum) : [];
+}
+const dmyIso = (d, m, y) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+function parseFundReport(lines, fileName = '') {
+  const all = lines.join('\n') + '\n' + fileName;
+  const r = { provider: '', type: '', balance: null, asOf: null, start: null, deposit: null, liquidity: null, ytd: null };
+  r.provider = /הראל|harel/i.test(all) ? 'Harel' : /מנורה|menora/i.test(all) ? 'Menora' : /אנליסט|analyst/i.test(all) ? 'Analyst' : /מגדל/.test(all) ? 'Migdal'
+    : /כלל/.test(all) ? 'Clal' : /הפניקס/.test(all) ? 'Phoenix' : /אלטשולר/.test(all) ? 'Altshuler' : /מיטב/.test(all) ? 'Meitav' : /מור\b/.test(all) ? 'More' : /ילין/.test(all) ? 'Yelin Lapidot' : '';
+  r.type = /השתלמות/.test(all) ? 'hishtalmut' : /גמל להשקעה/.test(all) ? 'gemel-invest' : /קרן הפנסיה|קרן פנסיה|תכנית פנסיה/.test(all) ? 'pension' : /קופת גמל|קופת הגמל|גמל/.test(all) ? 'gemel' : '';
+  const d = all.match(/נכו(?:ן|נים) לתאריך[:\s]*(\d{1,2})[./](\d{1,2})[./](\d{4})/) || all.match(/נכו(?:ן|נים) ל[- ]?(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+  if (d) r.asOf = dmyIso(d[1], d[2], d[3]);
+  // Balance: the largest amount on a balance line (or the line right under a balance header). Sub-totals are smaller.
+  const cand = [];
+  lines.forEach((l, i) => {
+    if (/תחילת|תחזית|פנסיה צפויה|שכר|הפקדה|הפקד|דמי|תשואה/.test(l)) return;
+    if (/סה"כ צבירה|סה״כ צבירה|יתרה צבורה|ערכי פדיון|צבירת הכספים|צבירה|יתרה במסלול|יתרת הכספים/.test(l)) {
+      const own = l.match(MONEY_RE); if (own) own.forEach(v => cand.push(toNum(v)));
+      else [lines[i - 1], lines[i + 1]].filter(Boolean).forEach(n => { if (pureNums(n) || n === lines[i + 1]) (n.match(MONEY_RE) || []).forEach(v => cand.push(toNum(v))); });
+    }
+  });
+  if (cand.length) r.balance = Math.max(...cand);
+  // Start of the year (annual summary table): last number on that row = total column.
+  const si = lines.findIndex(l => /(לתחילת|בתחילת)\s*(ה)?שנה|בחשבון בתחילת|יתרת? פתיחה|יתרה לתחילת/.test(l) && !/ריכוז|תשואה/.test(l));
+  if (si >= 0) { const nums = rowNums(lines, si); if (nums.length) r.start = nums[nums.length - 1]; }
+  // Monthly deposit: rows under "תנועות אחרונות" / "הפקדות אחרונות" start with a date; the last number is the deposit.
+  const ti = lines.findIndex(l => /תנועות אחרונות|הפקדות אחרונות|פירוט הפקדות/.test(l));
+  if (ti >= 0) {
+    const deps = lines.slice(ti + 1, ti + 8).filter(l => /^\d{1,2}\/\d{2,4}/.test(l)).map(l => { const n = (l.match(NUM_RE) || []).map(toNum); return n[n.length - 1]; }).filter(v => v > 0);
+    if (deps.length) r.deposit = deps[0];
+  }
+  const li = lines.findIndex(l => /מועד נזילות/.test(l));
+  if (li >= 0) { const m = (lines[li] + ' ' + (lines[li + 1] || '')).match(/(\d{2})\/(\d{2})\/(\d{4})/); if (m) r.liquidity = dmyIso(m[1], m[2], m[3]); }
+  const yi = lines.findIndex(l => /מתחילת שנה/.test(l) && /תשואה/.test(l));
+  if (yi >= 0) { const m = (lines[yi + 1] || '').match(/(-?\d+(?:\.\d+)?)%/); if (m) r.ytd = Number(m[1]); }
+  return r;
+}
+const FUND_TYPE_LABEL = { pension: 'Pension fund', hishtalmut: 'Keren hishtalmut', 'gemel-invest': 'Gemel lehashkaa', gemel: 'Kupat gemel' };
+function matchFundAccount(rep, preferId) {
+  const accs = db.InvAccounts.filter(a => a.kind === 'pension' && a.status !== 'closed');
+  const typeRe = { pension: /פנסיה|pension/i, hishtalmut: /השתלמות|hishtalmut|hish/i, 'gemel-invest': /להשקעה|lehashkaa|gemel/i, gemel: /גמל|gemel/i }[rep.type];
+  let best = null, bestScore = 0;
+  accs.forEach(a => {
+    const txt = a.name + ' ' + (a.provider || '') + ' ' + (a.note || '');
+    let sc = 0; const f = fundSite(a);
+    if (f && rep.provider && f.name.indexOf(rep.provider) === 0) sc += 2;
+    if (typeRe && typeRe.test(txt)) sc += 3;
+    if (a.id === preferId) sc += 1;
+    if (sc > bestScore) { bestScore = sc; best = a; }
+  });
+  return bestScore >= 2 ? best : (accs.find(a => a.id === preferId) || null);
+}
+let pdfImport = null;
+async function handlePdfReports(files, preferId) {
+  pdfImport = { preferId, items: files.map(file => ({ file, password: '' })) };
+  await readPdfItems(); renderPdfImport();
+}
+async function readPdfItems() {
+  for (const it of pdfImport.items) {
+    if (it.rep && !it.err) continue;
+    try { it.rep = parseFundReport(await pdfLines(it.file, it.password), it.file.name); it.err = '';
+      const acc = matchFundAccount(it.rep, pdfImport.items.length === 1 ? pdfImport.preferId : null); it.accId = acc ? acc.id : '__new'; }
+    catch (e) { it.err = e.message; }
+  }
+}
+function renderPdfImport() {
+  const box = $('#holdResult'); if (!box || !pdfImport) return;
+  const accs = db.InvAccounts.filter(a => a.kind === 'pension' && a.status !== 'closed');
+  box.innerHTML = pdfImport.items.map((it, i) => {
+    const r = it.rep;
+    if (it.err === 'NEED_PASSWORD' || it.err === 'WRONG_PASSWORD') return `<div class="card" style="margin:12px 0 0"><b>🔒 ${esc(it.file.name)}</b>
+      <p class="hint">${it.err === 'WRONG_PASSWORD' ? 'Wrong password, try again.' : 'This PDF is locked. Funds usually use your ID number (תעודת זהות).'} The password is used only to open the file and isn’t saved.</p>
+      <div class="grid2"><input type="password" id="pdfPw${i}" autocomplete="off" placeholder="Password"><button class="btn small" data-act="pdfunlock" data-i="${i}">Open</button></div></div>`;
+    if (it.err) return `<div class="note" style="color:var(--bad)">${esc(it.file.name)}: ${esc(it.err)}</div>`;
+    const ok = r.balance && r.asOf;
+    return `<div class="card" style="margin:12px 0 0"><b>${esc([r.provider, FUND_TYPE_LABEL[r.type]].filter(Boolean).join(' · ') || it.file.name)}</b>
+      ${ok ? `<div class="row2" style="margin-top:8px"><div class="stat"><small>Balance</small><b>${money(r.balance)}</b></div><div class="stat"><small>As of</small><b>${fmtDate(r.asOf)}</b></div></div>
+        <p class="hint">${[r.start != null ? 'Start of year ' + money(r.start) : '', r.deposit ? 'Monthly deposit ' + money(r.deposit) : '', r.ytd != null ? 'Return this year ' + r.ytd + '%' : '', r.liquidity ? 'Withdrawable from ' + fmtDate(r.liquidity) : ''].filter(Boolean).join(' · ')}</p>
+        <label class="field"><span>Save to</span><select data-pdfacc="${i}">${accs.map(a => opt(a.id, a.name, it.accId)).join('')}${opt('__new', '+ New account: ' + ([r.provider, FUND_TYPE_LABEL[r.type]].filter(Boolean).join(' ') || 'fund'), it.accId)}</select></label>`
+      : `<div class="note" style="color:var(--bad)">Couldn’t find the balance${r.asOf ? '' : ' and date'} in this PDF. Send it to Claude so Axel can learn this report’s layout, or use Enter balance.</div>`}</div>`;
+  }).join('') + (pdfImport.items.some(it => it.rep && it.rep.balance && it.rep.asOf && !it.err) ? `<div class="btnrow"><button class="btn" data-act="pdfsave">Save ${pdfImport.items.filter(it => it.rep && it.rep.balance && it.rep.asOf && !it.err).length > 1 ? 'all' : ''}</button></div>` : '');
+}
+function savePdfReports() {
+  if (!pdfImport) return;
+  const ops = [], names = [];
+  pdfImport.items.forEach((it, i) => {
+    const r = it.rep; if (!r || it.err || !r.balance || !r.asOf) return;
+    const sel = document.querySelector(`[data-pdfacc="${i}"]`); let accId = sel ? sel.value : it.accId;
+    let a = db.InvAccounts.find(x => x.id === accId);
+    if (!a) { a = { id: uid(), kind: 'pension', status: 'active', remindDays: 90, name: [r.provider, FUND_TYPE_LABEL[r.type]].filter(Boolean).join(' · ') || 'Fund', provider: r.provider }; accId = a.id; }
+    ops.push(put('Holdings', { id: accId + ':manual', accountId: accId, symbol: '', ticker: '', name: 'Balance (from report)', quantity: null, price: null,
+      currency: 'ILS', value: r.balance, valueILS: r.balance, costBasis: null, priceSource: 'manual', asOf: r.asOf, priceAt: null }));
+    ops.push(put('InvHistory', { id: 'rep:' + accId + ':' + r.asOf, date: r.asOf, accountId: accId, valueILS: r.balance }));
+    const jan1 = r.asOf.slice(0, 4) + '-01-01';
+    if (r.start != null && r.start > 0 && r.asOf > jan1) ops.push(put('InvHistory', { id: 'rep:' + accId + ':' + jan1, date: jan1, accountId: accId, valueILS: r.start }));
+    ops.push(put('InvAccounts', { ...a, lastReport: today(), principal: r.deposit || (r.type === 'gemel-invest' ? 0 : a.principal) || null, endDate: r.liquidity || a.endDate || null }));
+    names.push(a.name);
+  });
+  if (!ops.length) return;
+  closeSheet(); state.tab = 'invest'; commit(ops); pdfImport = null;
+  toast(`✓ ${names.length} report${names.length > 1 ? 's' : ''} saved · ${names.join(', ')}`);
 }
 
 /* ---------- Report import (Israeli broker, pension, gemel, hishtalmut) ---------- */
@@ -1696,9 +1839,9 @@ function openInvImport(accountId) {
     <label class="field"><span>Which account is this report for?</span><select id="holdAcc">${accs.map(a => opt(a.id, a.name, accountId || (accs[0] || {}).id)).join('')}
       ${opt('__new_broker', '+ New Israeli broker / bank account', accs.length ? '' : '__new_broker')}${opt('__new_pension', '+ New pension / gemel / hishtalmut', '')}</select></label>
     <div class="note"><b>Getting the file:</b><br>🏦 <b>Broker / bank:</b> on the website open your portfolio (תיק ניירות ערך / יתרות) and tap <b>Excel / ייצוא</b>.<br>
-      🧓 <b>Pension, gemel, hishtalmut:</b> the fund's Excel from its website, or the <b>Mislaka report</b> (swiftness.co.il) for all funds at once.</div>
-    <label class="btn" style="display:block;text-align:center">Choose file…<input type="file" id="holdFile" accept=".xlsx,.xls,.csv,.html,.htm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
-    <p class="hint">Axel replaces this account's holdings with what's in the file, so it always shows your latest position. PDF files can't be read, so use Excel or CSV.</p>
+      🧓 <b>Pension, gemel, hishtalmut:</b> the <b>PDF</b> from the fund's personal area (you can choose several at once), the fund's Excel, or the Mislaka report.</div>
+    <label class="btn" style="display:block;text-align:center">Choose file…<input type="file" id="holdFile" multiple accept=".pdf,application/pdf,.xlsx,.xls,.csv,.html,.htm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
+    <p class="hint">Axel replaces this account's holdings with what's in the file, so it always shows your latest position. Fund PDFs: Axel reads the balance, its date, the start-of-year balance and the monthly deposit.</p>
     <div id="holdResult"></div>`);
 }
 async function handleHoldFile(file) {
@@ -2172,6 +2315,8 @@ const ACTIONS = {
   reportdone: d => { settings.reportsDone = { ...(settings.reportsDone || {}), [d.k]: monthStart().slice(0, 7) }; save('axel.settings', settings); openReports(); render(); toast('✓ Marked done for this month'); },
   openurl: d => window.open(d.u, '_blank', 'noopener'),
   balentry: d => openBalanceEntry(d.id),
+  pdfsave: () => savePdfReports(),
+  pdfunlock: async d => { const it = pdfImport && pdfImport.items[+d.i]; if (!it) return; it.password = ($('#pdfPw' + d.i) || {}).value || ''; it.rep = null; await readPdfItems(); renderPdfImport(); },
   ibkrlogin: () => window.open(IBKR_LOGIN, '_blank', 'noopener'),
   moneycheckopen: d => { const c = MONEY_CHECK.find(x => x.key === d.k); if (c) window.open(c.url, '_blank', 'noopener'); },
   moneychecked: () => { settings.moneyCheckedAt = today(); save('axel.settings', settings); closeSheet(); render(); toast('✓ Checked · Axel will remind you in a year'); },
@@ -2199,7 +2344,16 @@ $('#sheetBody').addEventListener('input', e => { if (draft && e.target.closest('
 $('#sheetBody').addEventListener('change', e => {
   if (e.target.id === 'restore' && e.target.files[0]) return restore(e.target.files[0]);
   if (e.target.id === 'importFile' && e.target.files[0]) return handleImportFile(e.target.files[0]);
-  if (e.target.id === 'holdFile' && e.target.files[0]) return handleHoldFile(e.target.files[0]);
+  if (e.target.id === 'holdFile' && e.target.files[0]) {
+    const fs = [...e.target.files], isPdf = f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+    if (fs.some(isPdf)) {
+      const sel = ($('#holdAcc') || {}).value || '';
+      $('#holdResult').innerHTML = '<p class="hint">Reading PDF…</p>';
+      return handlePdfReports(fs.filter(isPdf), sel.startsWith('__') ? null : sel)
+        .catch(err => { $('#holdResult').innerHTML = `<div class="note" style="color:var(--bad)">${esc(err.message)}</div>`; });
+    }
+    return handleHoldFile(fs[0]);
+  }
   if (e.target.id === 'autoCatToggle') { settings.autoCat = e.target.checked; save('axel.settings', settings); if (settings.autoCat) autoCategorize(); render(); return; }
   if (draft && e.target.closest('form[data-form="tx"]')) txInput(e);
 });
