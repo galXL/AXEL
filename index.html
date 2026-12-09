@@ -1216,7 +1216,9 @@ function catCtx() {
 }
 function suggestFor(t) {
   if (typeof AxelCategorizer === 'undefined') return null;
-  const cur = (String(t.note || '').match(/\b(USD|EUR|GBP|VND|THB|JPY|CHF)\b|[$€£]/) || [])[0];
+  // "בוצע בחו"ל" = paid abroad (a hint for Travel); "אתר חו"ל" = a foreign website, bought from home (no Travel hint).
+  const note = String(t.note || ''), site = /אתר\s*חו"?ל/.test(note);
+  const cur = site ? '' : ((note.match(/\b(USD|EUR|GBP|VND|THB|JPY|CHF|RON)\b|[$€£]/) || [])[0] || (/בוצע\s*בחו"?ל/.test(note) ? 'FOREIGN' : ''));
   return AxelCategorizer.categorize({ description: t.merchant || t.note || '', memo: t.merchant ? t.note : '',
     direction: t.type === 'income' ? 'in' : 'out', providerCategory: t.bankCategory || '',
     currency: cur ? ({ $: 'USD', '€': 'EUR', '£': 'GBP' }[cur] || cur) : '' }, catCtx());
@@ -2565,7 +2567,7 @@ if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controlle
 
 /* ============================== Card bills on the bank account (no double counting) ============================== */
 // The monthly charge of a credit card on the bank account is a transfer: the purchases are already counted one by one.
-const CARD_BILL_TEXT = /אמריקן|אמקס|american\s*express|\bamex\b|ישראכרט|isracard|כרטיס(י)?\s*(ה)?אשראי|כ\.\s?אשראי|לאומי\s*קארד|מקס\s*איט|max\s*it|כ\.?א\.?ל\b|ויזה\s*כאל|visa\s*cal|דיינרס|diners|חיוב\s*(ב)?כרטיס/i;
+const CARD_BILL_TEXT = /אמריקן|אמקס|american\s*express|פרימיום\s*אקספרס|premium\s*express|\bamex\b|ישראכרט|isracard|כרטיס(י)?\s*(ה)?אשראי|כ\.\s?אשראי|לאומי\s*קארד|מקס\s*איט|max\s*it|כ\.?א\.?ל\b|ויזה\s*כאל|visa\s*cal|דיינרס|diners|חיוב\s*(ב)?כרטיס/i;
 const isCardAccount = a => /amex|isracard|ישראכרט|max|cal\b|diners|visa|card|כרטיס/i.test(a || '');
 const isBankTx = t => t.account && t.account !== 'Cash' && !isCardAccount(t.account) && (isBank(t) || t.account === 'Beinleumi');
 let cardBillLog = load('axel.cardbills', {});     // id → 'auto' (Axel marked it) | 'kept' (you said it's a real expense)

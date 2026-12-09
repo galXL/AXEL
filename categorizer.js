@@ -63,7 +63,9 @@ var AxelCategorizer = (function () {
       'סופר ספיר', 'ברכת השוק', 'סופר', 'סופרמרקט', 'מינימרקט', 'מכולת', 'מאפי*', 'קצבי*',
       'ירקן', 'ירקות', 'פירות', 'מעדני*', 'super', 'supermarket', 'grocery', 'סופר דוש',
       'yellow', 'ילו', 'good market', 'גוד מרקט', 'super yuda', 'ביג פרש', 'winmart', 'vinmart', '7 eleven',
-      'circle k', 'family mart'
+      'circle k', 'family mart', 'market', 'מרקט', 'מיטמרקט', 'מוצרי מזון', 'אטליז', 'קצב', 'הקצב',
+      'דגים', 'דגי', 'עופות', 'מאפה', 'בית הלחם', 'megaimage', 'mega image', 'lidl', 'kaufland', 'profi',
+      'auchan', 'penny market'
     ]},
     { cat: C.EATING_OUT, words: [
       'וולט', 'wolt', 'תן ביס', '10bis', 'cibus', 'סיבוס', 'משלוחה', 'מקדונלדס', 'mcdonald*',
@@ -72,12 +74,13 @@ var AxelCategorizer = (function () {
       'מסעד*', 'restaurant', 'קפה', 'cafe', 'coffee', 'בית קפה', 'ביסטרו', 'bistro', 'סושי', 'sushi',
       'מוזס', 'בנדיקט', 'אגאדיר', 'bbb', 'גלידה', 'גולדה', 'ארקפה', 'רולדין', 'הלחם שלנו', 'בר',
       'pub', 'פאב', 'starbucks', 'kfc', 'מקסים', 'japanika', 'ג׳פניקה', 'גפניקה', 'נונו מימי',
-      'אגדיר', 'humus', 'חומוס', 'grab food', 'foodpanda', 'pho', 'banh mi'
+      'אגדיר', 'humus', 'חומוס', 'grab food', 'foodpanda', 'pho', 'banh mi', 'bar', 'burger', 'ברגר',
+      'בורגר', 'קופי', 'bakery', 'בייקרי', 'croissanterie', 'ביר', 'בירה'
     ]},
     { cat: C.FUEL, words: [
       'פז', 'paz', 'פזומט', 'דלק', 'delek', 'סונול', 'sonol', 'דור אלון', 'dor alon', 'אלון',
       'טן', 'ten', 'תחנת דלק', 'תדלוק', 'דלקן', 'shell', 'esso', 'petrol', 'fuel', 'gas station',
-      'petrolimex'
+      'petrolimex', 'דור'
     ]},
     { cat: C.SERVICE, words: [
       'מוסכ*', 'garage', 'צמיג*', 'פנצרי*', 'דלק מוטורס', 'כלמוביל', 'סוזוקי', 'suzuki', 'אוטו שי',
@@ -122,7 +125,8 @@ var AxelCategorizer = (function () {
     { cat: C.INSURANCE, words: [
       'ביטוח', 'insurance', 'הראל', 'harel', 'מגדל', 'migdal', 'כלל ביטוח', 'כלל חברה לביטוח',
       'הפניקס', 'phoenix', 'מנורה', 'menora', 'איילון', 'aig', 'ליברה', 'libra', 'ווישור',
-      'wesure', 'שירביט', 'ביטוח ישיר', '9 מיליון', 'הכשרה ביטוח', 'שומרה', 'דיירקט'
+      'wesure', 'שירביט', 'ביטוח ישיר', '9 מיליון', 'הכשרה ביטוח', 'שומרה', 'דיירקט', 'פספורטכארד',
+      'passportcard'
     ]},
     { cat: C.HEALTH, words: [
       'סופר פארם', 'super pharm', 'superpharm', 'בית מרקחת', 'מרקחת', 'pharmacy', 'מכבי',
@@ -138,7 +142,7 @@ var AxelCategorizer = (function () {
       'מחסני חשמל', 'מוצרי חשמל', 'apple store', 'istore', 'אייסטור', 'idigital', 'אידיגיטל',
       'מקס סטוק', 'max stock', 'סטימצקי', 'צומת ספרים', 'office depot', 'אופיס דיפו',
       'toys r us', 'טויס אר אס', 'זאפ', 'zap', 'paypal', 'פייפאל', 'מגה ספורט', 'מגהספורט',
-      'decathlon', 'דקטלון', 'shopee', 'lazada'
+      'decathlon', 'דקטלון', 'shopee', 'lazada', 'alibaba'
     ]},
     { cat: C.CLOTHING, words: [
       'פוקס', 'fox', 'קסטרו', 'castro', 'זארה', 'zara', 'h m', 'hm', 'טרמינל איקס', 'terminal x',
@@ -157,7 +161,7 @@ var AxelCategorizer = (function () {
       'סינמה סיטי', 'cinema city', 'יס פלאנט', 'yes planet', 'רב חן', 'לב סינמה', 'קולנוע',
       'סינמטק', 'תיאטרו*', 'הבימה', 'קאמרי', 'לאן', 'eventim', 'זאפה', 'בארבי', 'steam',
       'playstation', 'psn', 'xbox', 'nintendo', 'כרטיסים', 'tickets', 'ticketmaster', 'הופעה',
-      'לונה פארק', 'ספארי', 'מוזיאון', 'museum', 'באולינג', 'escape room', 'חדר בריחה'
+      'לונה פארק', 'ספארי', 'מוזיאון', 'museum', 'באולינג', 'escape room', 'חדר בריחה', 'therme'
     ]},
     { cat: C.TRAVEL, words: [
       'אל על', 'el al', 'elal', 'ישראייר', 'israir', 'ארקיע', 'arkia', 'booking', 'airbnb', 'agoda',
@@ -165,7 +169,8 @@ var AxelCategorizer = (function () {
       'vietjet', 'vietnam airlines', 'מלון', 'hotel', 'hostel', 'resort', 'רשות שדות התעופה',
       'שדה התעופה', 'duty free', 'דיוטי פרי', 'james richardson', 'גיימס ריצרדסון', 'הרץ', 'hertz',
       'אלדן', 'sixt', 'avis', 'budget rent', 'trip com', 'skyscanner', 'kiwi com', 'evisa', 'visa fee',
-      'ויזה', 'נתבג', 'ben gurion airport', 'klook', 'getyourguide'
+      'ויזה', 'נתבג', 'ben gurion airport', 'klook', 'getyourguide', 'טרמינל', 'aelia', 'relay',
+      'פליי מאני', 'flymoney', 'הזמנת מטח'
     ]},
     { cat: C.EDUCATION, words: [
       'אוניברסיט*', 'university', 'מכללה', 'מכללת', 'college', 'קורס', 'course', 'udemy', 'coursera',
@@ -180,12 +185,12 @@ var AxelCategorizer = (function () {
       'fee', 'fees', 'commission', 'דמי טיפול', 'עמלת המרה', 'foreign transaction fee',
       'מס הכנסה', 'ביטוח לאומי', 'רשות המסים', 'מעמ', 'אגרה', 'אגרת', 'דואר ישראל', 'israel post',
       'משרד הפנים', 'רשות האוכלוסין', 'קנס', 'דוח חניה', 'הוצאה לפועל', 'רשות האכיפה',
-      'משרד המשפטים', 'gov il', 'ממשל זמין'
+      'משרד המשפטים', 'gov il', 'ממשל זמין', 'ר נהיגה', 'רישיון נהיגה', 'רשיון נהיגה'
     ]},
     { cat: C.TRANSFER, words: [
       'משיכת מזומן', 'משיכה מכספומט', 'כספומט', 'מזומן', 'atm', 'cash withdrawal', 'משיכה בסניף',
       'העברה', 'העברת', 'העב', 'ביט', 'bit', 'paybox', 'פייבוקס', 'pepper pay', 'העברה בנקאית',
-      'transfer'
+      'transfer', 'זיכוי מיידי', 'תשלום מיידי', 'העברה מהחשבון', 'נע קניה', 'נע מכירה'
     ]},
     { cat: C.TRANSFER, dir: 'out', words: [
       'פיקדון', 'פקדון', 'פיקדונות', 'חיסכון', 'חסכון', 'קופת גמל', 'גמל להשקעה', 'השתלמות',
@@ -196,7 +201,7 @@ var AxelCategorizer = (function () {
     { cat: C.CARD_BILL, words: [
       'אמריקן אקספרס', 'אמקס', 'amex', 'american express', 'ישראכרט', 'isracard', 'כאל', 'cal',
       'מקס איט', 'max it', 'לאומי קארד', 'דיינרס', 'diners', 'כרטיס אשראי', 'חיוב כרטיס',
-      'כרטיסי אשראי'
+      'כרטיסי אשראי', 'פרימיום אקספרס', 'premium express'
     ]},
     { cat: C.SALARY, dir: 'in', words: [
       'משכורת', 'שכר', 'salary', 'payroll', 'צהל', 'צבא', 'צבא הגנה לישראל', 'משרד הבטחון',
@@ -204,7 +209,7 @@ var AxelCategorizer = (function () {
     ]},
     { cat: C.INVEST_INCOME, dir: 'in', words: [
       'ריבית', 'ריבית זכות', 'דיבידנד', 'dividend', 'פיקדון', 'פקדון', 'ניירות ערך', 'ניע',
-      'interactive brokers', 'ibkr', 'trado', 'טראדו', 'טרדו', 'השקעה', 'השקעות'
+      'interactive brokers', 'ibkr', 'trado', 'טראדו', 'טרדו', 'השקעה', 'השקעות', 'נע דבדנד', 'דבדנד'
     ]},
     { cat: C.REFUND, dir: 'in', words: ['החזר', 'refund', 'זיכוי', 'החזר מס', 'החזר כספי'] },
     { cat: C.OTHER_INCOME, dir: 'in', words: [
