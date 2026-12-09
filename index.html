@@ -448,7 +448,7 @@ function viewHome() {
   <div class="card"><h2>Net this month</h2><div class="big ${net < 0 ? 'neg' : ''}">${money(net)}</div>
     <div class="row2"><div class="stat"><small>Income</small><b class="pos">${money(inc)}</b></div>
     <div class="stat"><small>Expenses</small><b>${money(exp)}</b></div></div></div>
-  ${invDueList().length ? `<button class="banner" data-act="tab" data-tab="invest" style="background:var(--warn-soft)"><span class="n" style="background:var(--warn)">${invDueList().length}</span><span class="grow"><b>Investments to update</b><br><span class="muted">${esc(invDueList().map(a => a.name).join(', '))}</span></span>›</button>` : ''}
+  ${reportsBanner()}
   ${nInbox ? `<button class="banner" data-act="inbox"><span class="n">${nInbox}</span><span class="grow"><b>New from bank & Amex</b><br><span class="muted">Tap to categorize</span></span>›</button>` : ''}
   ${tokenDueList().map(a => `<button class="banner" data-act="tab" data-tab="invest" style="background:${tokenDays(a) < 0 ? 'var(--bad-soft)' : 'var(--warn-soft)'}"><span class="n" style="background:${tokenDays(a) < 0 ? 'var(--bad)' : '#f59e0b'}">🔑</span><span class="grow"><b>Renew the ${esc(a.name)} token</b><br><span class="muted">It ${tokenWhen(a)}. Tap for the steps.</span></span>›</button>`).join('')}
   ${db.Vehicles.filter(v => (licenseState(v) || {}).level === 'overdue' || vehRecalls(v).length).map(v => `<button class="banner" data-act="pickveh" data-id="${esc(v.id)}" data-go="car" style="background:var(--bad-soft)"><span class="n" style="background:var(--bad)">!</span><span class="grow"><b>${esc(v.name)}</b><br><span class="muted">${(licenseState(v) || {}).level === 'overdue' ? 'License expired ' + fmtDate(v.testDue) : ''}${(licenseState(v) || {}).level === 'overdue' && vehRecalls(v).length ? ' · ' : ''}${vehRecalls(v).length ? vehRecalls(v).length + ' open recall(s)' : ''}</span></span>›</button>`).join('')}
@@ -548,6 +548,7 @@ function viewMore() {
   <div class="card menu"><ul class="list">
     ${row('syncset', '☁️', 'Google Sheet sync', settings.url ? (meta.lastSync ? 'Last synced ' + new Date(meta.lastSync).toLocaleString('en-GB') : 'Connected') : 'Not connected — data stays on this device')}
     ${row('inbox', '📥', 'Bank & Amex inbox', inbox().length + ' to categorize')}
+    ${row('reports', '📋', 'Reports', reportsDue().length ? reportsDue().length + ' to do this month' : 'All up to date')}
     ${row('importfile', '📄', 'Import card or bank file', 'Excel from Amex, Isracard or Beinleumi')}
     ${row('budgets', '🎯', 'Monthly budgets', db.Budgets.length + ' set')}
     ${row('recurring', '🔁', 'Recurring entries', db.Recurring.filter(r => r.active !== false).length + ' active')}
@@ -1130,7 +1131,7 @@ async function handleImportFile(file) {
 function doImport() {
   if (!importState || !importState.fresh.length) return;
   const account = ($('#importAccount') || {}).value || 'Amex';
-  settings.lastImportAccount = account; save('axel.settings', settings);
+  settings.lastImportAccount = account; settings.lastImports = { ...(settings.lastImports || {}), [account]: today() }; save('axel.settings', settings);
   const rules = {}; db.Rules.forEach(r => { rules[r.id] = r; });
   const ops = importState.fresh.map(t => {
     const row = { id: t.id, date: t.date, type: t.amount < 0 ? 'income' : 'expense', amount: Math.abs(t.amount), category: '',
@@ -1241,7 +1242,29 @@ function dealValue(a, day = today()) {
   const end = a.endDate && a.endDate < day ? a.endDate : day;
   return p * (1 + rate / 100 * Math.max(0, daysBetween(a.startDate, end)) / 365.25);
 }
-function invValue(a) { return a.kind === 'deal' ? dealValue(a) : sum(accHoldings(a.id), holdingILS); }
+function invValue(a) {
+  if (a.kind === 'deal') return dealValue(a);
+  const e = a.kind === 'pension' ? invEstimate(a) : null;
+  return e ? e.value : sum(accHoldings(a.id), holdingILS);
+}
+// Reported balances (InvHistory rows "rep:<account>:<date>") — the points Axel learns from.
+const repPoints = a => db.InvHistory.filter(r => String(r.id).indexOf('rep:' + a.id + ':') === 0 && r.valueILS != null && r.date)
+  .sort((x, y) => x.date.localeCompare(y.date));
+const monthsBetween = (a, b) => daysBetween(a, b) / 30.44;
+// Pension / gemel / hishtalmut between reports: last reported balance + learned monthly growth × months since.
+// Growth = average monthly change over the last reports (deposits + returns); with one report, the monthly deposit.
+function invEstimate(a) {
+  const pts = repPoints(a); if (!pts.length) return null;
+  const last = pts[pts.length - 1], since = monthsBetween(last.date, today());
+  const recent = pts.slice(-5), first = recent[0], span = monthsBetween(first.date, last.date);
+  let slope = null, method = '';
+  if (recent.length >= 2 && span >= 1) { slope = (last.valueILS - first.valueILS) / span; method = `learned from ${recent.length} reports`; }
+  else if (a.principal > 0) { slope = a.principal; method = 'monthly deposit'; }
+  if (slope == null) return null;
+  if (since < 0.5) return null;                           // the report is fresh: show it as is
+  const m = Math.min(since, 12);
+  return { value: last.valueILS + slope * m, base: last.valueILS, baseDate: last.date, slope, months: since, method, points: pts.length };
+}
 function invDue(a) {
   if (!(a.remindDays > 0) || a.status === 'closed' || a.kind === 'ibkr') return false;
   const l = lastUpdate(a); return !l || daysBetween(l, today()) >= a.remindDays;
@@ -1265,6 +1288,8 @@ function invStatusText(a) {
   const l = lastUpdate(a);
   if (a.kind === 'ibkr') return (l ? 'Automatic · synced ' + (l === today() ? 'today' : fmtDate(l)) : 'Automatic · waiting for first sync') + (a.endDate ? (tokenDays(a) <= 30 ? ' · ⚠️ token ' + tokenWhen(a) : ' · token until ' + fmtDate(a.endDate)) : '');
   if (a.kind === 'deal') return (a.rate ? a.rate + '% a year' : 'Deal') + (a.endDate ? ' · until ' + fmtDate(a.endDate) : '');
+  const e = a.kind === 'pension' ? invEstimate(a) : null;
+  if (e) return `≈ estimated · ${e.slope >= 0 ? '+' : ''}${money(e.slope)}/month (${e.method}) · report ${fmtDate(e.baseDate)}`;
   if (invDue(a)) return 'Update due' + (l ? ' · last ' + fmtDate(l) : '');
   return l ? 'Updated ' + fmtDate(l) : 'No report yet';
 }
@@ -1306,18 +1331,16 @@ function viewInvest() {
     ${moneyCheckCard()}
     ${!settings.url ? '<div class="note">Connect your Google Sheet in More first — live prices and IBKR sync run there.</div>' : ''}`;
 
-  return `${tokenDueList().map(tokenCard).join('')}${due.map(a => `<div class="duecard"><b>Time to update ${esc(a.name)}</b>
-      <span class="muted">${lastUpdate(a) ? 'Last update ' + daysBetween(lastUpdate(a), today()) + ' days ago' : 'No report yet'}. Send a new report, or tap No change if nothing changed.</span>
-      <div class="btnrow"><button class="btn small" data-act="invimport" data-id="${esc(a.id)}">Import report</button>
-      <button class="btn small ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div></div>`).join('')}
+  return `${tokenDueList().map(tokenCard).join('')}${reportsBanner()}
   <div class="card"><h2>Total value <button data-act="invrefresh">↻ Refresh</button></h2><div class="big">${money(total)}</div>
     ${change != null ? `<div class="${change < 0 ? 'neg' : 'pos'}" style="font-weight:600">${change >= 0 ? '+' : ''}${money(change)} in the last month</div>` : ''}
     ${sparkline(hist)}
+    ${accs.some(a => a.kind === 'pension' && invEstimate(a)) ? '<p class="hint">≈ Pension funds between reports are estimated from your past reports.</p>' : ''}
     <p class="hint">${pricesLoading ? '<span class="dot busy" style="display:inline-block;margin-right:6px"></span>Updating live prices… · ' : ''}${usd ? '$1 = ₪' + usd.toFixed(3) + ' · ' : ''}${fxAt ? 'prices updated ' + new Date(fxAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Live prices start after the Sheet script update'}</p></div>
   <div class="card"><h2>Accounts <button data-act="invacc">+ Add</button></h2><ul class="list">${accs.map(a => `<li class="item" data-act="invopen" data-id="${esc(a.id)}">
       <div class="ic">${INV_KINDS[a.kind] ? INV_KINDS[a.kind].icon : '📦'}</div><div class="grow"><div class="t1">${esc(a.name)}</div>
-      <div class="t2">${esc(invStatusText(a))}</div></div>${invDue(a) ? '<span class="pill soon">Due</span>' : ''}<div class="amt">${money(invValue(a))}</div></li>`).join('')}</ul>
-    <div class="btnrow"><button class="btn ghost" data-act="invimport">📄 Import a report</button></div></div>
+      <div class="t2">${esc(invStatusText(a))}</div></div>${invDue(a) ? '<span class="pill soon">Due</span>' : ''}<div class="amt">${a.kind === 'pension' && invEstimate(a) ? '≈ ' : ''}${money(invValue(a))}</div></li>`).join('')}</ul>
+    <div class="btnrow"><button class="btn ghost" data-act="invimport">📄 Import a report</button><button class="btn ghost" data-act="reports">📋 Reports</button></div></div>
   ${moneyCheckCard()}
   ${Object.keys(byKind).length > 1 ? `<div class="card"><h2>Split</h2>${Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="barrow">
       <div class="lbl"><span>${INV_KINDS[k] ? INV_KINDS[k].icon + ' ' + INV_KINDS[k].label : esc(k)}</span><span class="muted">${money(v)} · ${total ? Math.round(v / total * 100) : 0}%</span></div>
@@ -1339,7 +1362,11 @@ function openInvAccount(id) {
     <div class="big">${money(invValue(a))}</div><p class="hint">${esc((INV_KINDS[a.kind] || {}).label || '')} · ${esc(invStatusText(a))}</p>
     ${a.kind === 'deal' ? `<div class="note">${money(a.principal || 0)} at ${a.rate || 0}% a year from ${fmtDate(a.startDate)}${a.endDate ? ' to ' + fmtDate(a.endDate) : ''}. Value = amount + interest earned so far.</div>` : ''}
     ${a.kind === 'ibkr' ? `<div class="btnrow"><button class="btn ghost" data-act="ibkr">Connection</button><button class="btn ghost" data-act="invrefresh">↻ Sync now</button></div>` : ''}
-    ${a.kind !== 'ibkr' && a.kind !== 'deal' ? `<div class="btnrow"><button class="btn" data-act="invimport" data-id="${esc(a.id)}">Import report</button><button class="btn ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div>` : ''}
+    ${a.kind === 'pension' ? estimateNote(a) : ''}
+    ${a.kind === 'pension' ? `<div class="btnrow"><button class="btn" data-act="balentry" data-id="${esc(a.id)}">Enter balance</button><button class="btn ghost" data-act="invimport" data-id="${esc(a.id)}">Import report</button></div>
+      <div class="btnrow"><button class="btn ghost" data-act="reporthow" data-k="inv:${esc(a.id)}">How to get the report</button><button class="btn ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div>`
+    : a.kind !== 'ibkr' && a.kind !== 'deal' ? `<div class="btnrow"><button class="btn" data-act="invimport" data-id="${esc(a.id)}">Import report</button><button class="btn ghost" data-act="invnochange" data-id="${esc(a.id)}">No change</button></div>
+      <div class="btnrow"><button class="btn ghost" data-act="reporthow" data-k="inv:${esc(a.id)}">How to get the report</button></div>` : ''}
     ${hs.length ? `<ul class="list" style="margin-top:12px">${hs.map(holdingItem).join('')}</ul>` : (a.kind === 'deal' ? '' : '<div class="empty">No holdings yet.</div>')}
     <div class="btnrow"><button class="btn ghost" data-act="invacc" data-id="${esc(a.id)}">Edit account</button></div>`;
   openSheet(html(), () => { if (db.InvAccounts.some(x => x.id === id)) $('#sheetBody').innerHTML = html(); });
@@ -1481,6 +1508,128 @@ function openMoneyCheck() {
     <div class="btnrow"><button class="btn ghost" data-act="invacc">+ Add a fund I found</button></div>`);
 }
 
+/* ---------- 📋 Reports: everything Axel needs, one monthly reminder ---------- */
+const FUND_SITES = [
+  { re: /הראל|harel|צבא הקבע|חסכון לצבא/i, name: 'Harel', url: 'https://www.harel-group.co.il/personal-info',
+    login: 'harel-group.co.il → אזור אישי → ID number + mobile, code by SMS' },
+  { re: /מנורה|menora/i, name: 'Menora Mivtachim', url: 'https://www.menoramivt.co.il/', login: 'menoramivt.co.il → אזור אישי → ID number + mobile, code by SMS' },
+  { re: /אנליסט|analyst/i, name: 'Analyst', url: 'https://www.analyst.co.il/', login: 'analyst.co.il → אזור אישי (or call them)' }];
+const fundSite = a => FUND_SITES.find(f => f.re.test((a.provider || '') + ' ' + a.name + ' ' + (a.note || ''))) || null;
+const monthStart = (d = today()) => d.slice(0, 8) + '01';
+const lastImported = acc => db.Transactions.filter(t => t.account === acc && t.source === 'bank:file').reduce((m, t) => t.date > m ? t.date : m, '');
+function reportsList() {
+  const T = today(), ms = monthStart(T), done = settings.reportsDone || {};
+  const list = [];
+  const card = (acc, icon, title, link, steps) => {
+    const last = lastImported(acc), imp = (settings.lastImports || {})[acc];
+    const ok = (imp && imp >= ms) || (last && daysBetween(last, ms) <= 10) || done['card:' + acc] === ms.slice(0, 7);
+    list.push({ key: 'card:' + acc, icon, title, freq: 'Every month', due: !ok,
+      status: ok ? 'Done this month' + (last ? ' · up to ' + fmtDate(last) : '') : (last ? 'Last imported up to ' + fmtDate(last) : 'Not imported yet'),
+      link, steps, actions: [['importfile', '📄 Import file'], ['reportdone', '✓ Mark done']] });
+  };
+  card('Amex', '💳', 'Amex transactions', ['Open Amex', 'https://he.americanexpress.co.il/'],
+    ['Log in to Amex (he.americanexpress.co.il or the app on a computer).', 'Open <strong>פירוט עסקאות</strong> and choose last month.', 'Tap <strong>ייצוא / Excel</strong> and save the file.', 'Here: <strong>📄 Import file</strong> and choose it. Axel knows it’s Amex.']);
+  card('Isracard', '💳', 'Isracard transactions', ['Open Isracard', 'https://www.isracard.co.il/'],
+    ['Log in to Isracard (isracard.co.il).', 'Open <strong>פירוט עסקאות</strong> and choose last month.', 'Tap <strong>ייצוא / Excel</strong> and save the file.', 'Here: <strong>📄 Import file</strong> and choose it.']);
+  card('Beinleumi', '🏦', 'Beinleumi bank account', ['Open Beinleumi', 'https://www.fibi.co.il/private/'],
+    ['Log in to Beinleumi (fibi.co.il).', 'Open <strong>עו"ש → תנועות בחשבון</strong> and choose last month’s dates.', 'Tap <strong>ייצוא לאקסל</strong>.', 'Here: <strong>📄 Import file</strong>. Card bills on the account are detected and not counted twice.']);
+  db.InvAccounts.filter(a => a.status !== 'closed' && a.kind !== 'deal').forEach(a => {
+    const l = lastUpdate(a);
+    if (a.kind === 'ibkr') {
+      const td = tokenDays(a), stale = !l || daysBetween(l, T) > 4;
+      list.push({ key: 'inv:' + a.id, icon: '🌎', title: a.name, freq: 'Automatic', due: (td != null && td <= 30) || stale,
+        status: (l ? 'Synced ' + (l === T ? 'today' : fmtDate(l)) : 'Not synced yet') + (td != null ? (td <= 30 ? ' · ⚠️ token ' + tokenWhen(a) : ' · token until ' + fmtDate(a.endDate)) : ''),
+        link: ['Open ' + a.name + ' login', IBKR_LOGIN],
+        steps: ['Nothing to do: holdings sync every morning and prices update live.', 'Once a year, renew the connection token: log in → <strong>Performance & Reports → Flex Queries</strong> → ⚙️ <strong>Flex Web Service Configuration</strong> → <strong>Generate New Token</strong>.', 'Here: Invest → ' + esc(a.name) + ' → <strong>Connection</strong>, paste the token, set the new expiry date, <strong>Connect & sync</strong>.'],
+        actions: [['ibkr', 'Connection']] });
+      return;
+    }
+    if (a.kind === 'broker') {
+      const ok = l && l >= ms;
+      list.push({ key: 'inv:' + a.id, icon: '🏦', title: a.name + ' · portfolio', freq: 'Every month', due: !ok,
+        status: ok ? 'Done this month · ' + fmtDate(l) : (l ? 'Last ' + fmtDate(l) : 'No report yet'), link: ['Open Beinleumi', 'https://www.fibi.co.il/private/'],
+        steps: ['Log in to Beinleumi.', 'Open <strong>שוק ההון → תיק ני"ע</strong>.', 'Above the table, tap the export icon <strong>⇧</strong> → <strong>Excel</strong>.', 'Here: <strong>📄 Import report</strong> → ' + esc(a.name) + '. Quantities update; prices then update live by themselves.'],
+        actions: [['invimport', '📄 Import report', a.id], ['invnochange', 'No change', a.id]] });
+      return;
+    }
+    const f = fundSite(a), every = a.remindDays || 90, ok = l && daysBetween(l, T) < every;
+    const inactive = /לא פעיל|inactive/i.test(a.name + ' ' + (a.note || ''));
+    list.push({ key: 'inv:' + a.id, icon: '🧓', title: a.name, freq: every >= 365 ? 'Every year' : every >= 182 ? 'Every 6 months' : every >= 90 ? 'Every 3 months' : 'Every month', due: !ok,
+      status: ok ? 'Up to date · ' + fmtDate(l) + ' · next ' + fmtDate(isoOf(new Date(parseISO(l).getTime() + every * 864e5))) : (l ? 'Last ' + fmtDate(l) : 'No balance yet'),
+      link: f ? ['Open ' + f.name, f.url] : null,
+      steps: inactive ? ['This account is inactive, so its balance doesn’t grow with deposits. Call or email the fund (details in the account note) and ask for the balance.',
+          'You can ask to move it into one of your active funds, so it doesn’t sit forgotten.', 'Here: <strong>Enter balance</strong> with the amount and the date they give you.']
+        : [(f ? 'Log in: ' + f.login + '.' : 'Log in to the fund’s personal area.'), 'Open this fund and note the <strong>balance (יתרה צבורה / סה"כ חיסכון)</strong> and its date (<strong>נכון לתאריך</strong>). The monthly deposit (<strong>הפקדה חודשית</strong>) helps too.',
+          'Tip: the quarterly or annual report also shows the balance at the <strong>start of the period</strong>. Enter it as the earlier balance and Axel learns your monthly growth right away.',
+          'Here: <strong>Enter balance</strong>. Between reports Axel shows an estimate (≈) based on what it learned.'],
+      actions: [['balentry', 'Enter balance', a.id], ['invnochange', 'No change', a.id]] });
+  });
+  const mc = settings.moneyCheckedAt, mok = mc && daysBetween(mc, T) < 365;
+  list.push({ key: 'moneycheck', icon: '🏛️', title: 'Check my money (government)', freq: 'Every year', due: !mok,
+    status: mok ? 'Checked ' + fmtDate(mc) : 'Not checked yet', link: ['Open Har HaKesef', 'https://itur.mof.gov.il/main'],
+    steps: ['Har HaKesef lists every pension, gemel, hishtalmut and dormant bank account on your ID (free, government login).', 'Add any fund it finds that isn’t in Axel yet.', 'Then tap <strong>✓ I checked</strong>.'],
+    actions: [['moneycheck', 'Open Check my money']] });
+  return list;
+}
+const reportsDue = () => reportsList().filter(r => r.due);
+function reportsBanner() {
+  const due = reportsDue(); if (!due.length) return '';
+  const mon = new Date().toLocaleString('en-GB', { month: 'long' });
+  return `<button class="banner" data-act="reports" style="background:var(--warn-soft)"><span class="n" style="background:var(--warn)">${due.length}</span>
+    <span class="grow"><b>📋 ${mon} reports · ${due.length} to do</b><br><span class="muted">${esc(due.map(r => r.title.replace(/ transactions| · portfolio/, '')).join(', '))}</span></span>›</button>`;
+}
+function openReports() {
+  const list = reportsList(), due = list.filter(r => r.due), ok = list.filter(r => !r.due);
+  const row = r => `<li class="item" data-act="reporthow" data-k="${esc(r.key)}"><div class="ic">${r.icon}</div><div class="grow"><div class="t1">${esc(r.title)}</div>
+    <div class="t2">${esc(r.freq)} · ${esc(r.status)}</div></div>${r.due ? '<span class="pill soon">To do</span>' : '<span class="pill ok">✓</span>'}›</li>`;
+  openSheet(`${head('📋 Reports')}
+    <p class="hint">Everything Axel needs to stay up to date. Axel reminds you once a month with what’s due. Tap any report for how to get it.</p>
+    ${due.length ? `<h3 style="margin:14px 0 4px">To do now (${due.length})</h3><ul class="list">${due.map(row).join('')}</ul>` : '<div class="empty"><b>All done 🎉</b>Nothing due this month.</div>'}
+    ${ok.length ? `<h3 style="margin:14px 0 4px">Up to date</h3><ul class="list">${ok.map(row).join('')}</ul>` : ''}`, () => { if ($('#sheetBody').querySelector('[data-act="reporthow"]')) openReports(); });
+}
+function openReportHow(key) {
+  const r = reportsList().find(x => x.key === key); if (!r) return;
+  openSheet(`${head(r.icon + ' ' + esc(r.title))}
+    <p class="hint">${esc(r.freq)} · ${esc(r.status)}</p>
+    <ol class="steps">${r.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+    ${r.link ? `<div class="btnrow"><button class="btn ghost" data-act="openurl" data-u="${esc(r.link[1])}">↗ ${esc(r.link[0])}</button></div>` : ''}
+    <div class="btnrow">${r.actions.map(([act, label, id], i) => `<button class="btn${i ? ' ghost' : ''}" data-act="${act}" data-id="${esc(id || '')}" data-k="${esc(r.key)}">${label}</button>`).join('')}</div>
+    <p class="hint" style="text-align:center"><a href="#" data-act="reports">← All reports</a></p>`);
+}
+// Pension / gemel / hishtalmut: type the balance from the report; every entry is a point Axel learns from.
+function openBalanceEntry(id) {
+  const a = db.InvAccounts.find(x => x.id === id); if (!a) return;
+  const pts = repPoints(a), e = invEstimate(a);
+  openSheet(`<form data-form="balentry" data-id="${esc(id)}">${head('Balance · ' + esc(a.name))}
+    <div class="grid2"><label class="field"><span>Balance (₪)</span><input name="bal" inputmode="decimal" required placeholder="יתרה צבורה"></label>
+      <label class="field"><span>As of (נכון לתאריך)</span><input type="date" name="date" value="${today()}" max="${today()}"></label></div>
+    <label class="field"><span>Monthly deposit (₪) — optional</span><input name="dep" inputmode="decimal" value="${a.principal || ''}" placeholder="הפקדה חודשית"></label>
+    <details ${pts.length ? '' : 'open'}><summary class="hint">Earlier balance from the same report (helps Axel learn right away)</summary>
+      <div class="grid2"><label class="field"><span>Earlier balance (₪)</span><input name="bal0" inputmode="decimal" placeholder="e.g. start of the year"></label>
+      <label class="field"><span>Its date</span><input type="date" name="date0" max="${today()}"></label></div></details>
+    ${pts.length ? `<p class="hint">${pts.length} earlier report${pts.length > 1 ? 's' : ''}: ${pts.slice(-3).map(p => fmtDate(p.date) + ' ' + money(p.valueILS)).join(' · ')}${e ? ` · now estimated ${money(e.value)}` : ''}</p>` : ''}
+    <div class="btnrow"><button class="btn">Save</button></div></form>`);
+}
+function saveBalanceEntry(f, form) {
+  const a = db.InvAccounts.find(x => x.id === form.dataset.id); if (!a) return;
+  const bal = parseNum(f.get('bal')), date = f.get('date') || today();
+  if (!bal) return toast('Enter the balance');
+  const dep = parseNum(f.get('dep')), bal0 = parseNum(f.get('bal0')), date0 = f.get('date0');
+  const ops = [put('Holdings', { id: a.id + ':manual', accountId: a.id, symbol: '', ticker: '', name: 'Balance (from report)', quantity: null, price: null,
+      currency: 'ILS', value: bal, valueILS: bal, costBasis: null, priceSource: 'manual', asOf: date, priceAt: null }),
+    put('InvHistory', { id: 'rep:' + a.id + ':' + date, date, accountId: a.id, valueILS: bal })];
+  if (bal0 && date0 && date0 < date) ops.push(put('InvHistory', { id: 'rep:' + a.id + ':' + date0, date: date0, accountId: a.id, valueILS: bal0 }));
+  ops.push(put('InvAccounts', { ...a, lastReport: today(), principal: dep || a.principal || null }));
+  closeSheet(); commit(ops); openInvAccount(a.id);
+  toast('✓ Balance saved' + (repPoints(a).length >= 2 ? ' · Axel learned your monthly growth' : ''));
+}
+function estimateNote(a) {
+  const e = invEstimate(a), pts = repPoints(a);
+  if (e) return `<div class="note">≈ <b>Estimated ${money(e.value)}</b>: last report ${money(e.base)} on ${fmtDate(e.baseDate)} + ${money(e.slope)}/month × ${e.months.toFixed(1)} months (${e.method}). The next report replaces the estimate.</div>`;
+  if (pts.length === 1 && !(a.principal > 0)) return `<div class="note">One report so far. Add the monthly deposit or an earlier balance and Axel will estimate the value between reports.</div>`;
+  return '';
+}
+
 /* ---------- Report import (Israeli broker, pension, gemel, hishtalmut) ---------- */
 function detectHoldHeader(texts) {
   const f = re => texts.findIndex(t => re.test(t));
@@ -1588,6 +1737,7 @@ function doHoldImport() {
   list.forEach(h => ops.push(put('Holdings', h)));
   ops.push(put('InvAccounts', { ...acc, lastReport: today() }));
   ops.push(put('InvHistory', { id: today() + ':' + accId, date: today(), accountId: accId, valueILS: Math.round(sum(list, h => h.valueILS || 0)) }));
+  if (acc.kind === 'pension') ops.push(put('InvHistory', { id: 'rep:' + accId + ':' + today(), date: today(), accountId: accId, valueILS: Math.round(sum(list, h => h.valueILS || 0)) }));
   closeSheet(); state.tab = 'invest'; commit(ops);
   toast(`✓ ${acc.name} updated · ${list.length} holdings`);
 }
@@ -2017,6 +2167,11 @@ const ACTIONS = {
   doholdimport: () => doHoldImport(),
   invrefresh: () => invRefresh(),
   moneycheck: () => openMoneyCheck(),
+  reports: () => openReports(),
+  reporthow: d => openReportHow(d.k),
+  reportdone: d => { settings.reportsDone = { ...(settings.reportsDone || {}), [d.k]: monthStart().slice(0, 7) }; save('axel.settings', settings); openReports(); render(); toast('✓ Marked done for this month'); },
+  openurl: d => window.open(d.u, '_blank', 'noopener'),
+  balentry: d => openBalanceEntry(d.id),
   ibkrlogin: () => window.open(IBKR_LOGIN, '_blank', 'noopener'),
   moneycheckopen: d => { const c = MONEY_CHECK.find(x => x.key === d.k); if (c) window.open(c.url, '_blank', 'noopener'); },
   moneychecked: () => { settings.moneyCheckedAt = today(); save('axel.settings', settings); closeSheet(); render(); toast('✓ Checked · Axel will remind you in a year'); },
@@ -2035,7 +2190,7 @@ document.addEventListener('click', e => {
 });
 const FORMS = { tx: () => saveTx(), vehicle: saveVehicle, km: (f, form) => { const v = vehicleById(form.dataset.id), n = parseNum(f.get('km'));
     if (n == null) return toast('Enter ' + unitWord(v)); closeSheet(); commit([put('Vehicles', { ...v, currentKm: n })]); },
-  maint: saveMaint, done: saveDone, budget: saveBudget, rec: saveRecurring, sync: saveSync, invacc: saveInvAccount, ibkr: saveIbkr };
+  maint: saveMaint, done: saveDone, budget: saveBudget, rec: saveRecurring, sync: saveSync, invacc: saveInvAccount, ibkr: saveIbkr, balentry: saveBalanceEntry };
 document.addEventListener('submit', e => {
   const form = e.target; e.preventDefault();
   const fn = FORMS[form.dataset.form]; if (fn) fn(new FormData(form), form);
