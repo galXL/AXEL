@@ -1564,7 +1564,10 @@ function feesCard(accs) {
 function dividendsCard() {
   const ib = db.InvAccounts.find(a => a.kind === 'ibkr' && a.status !== 'closed'); if (!ib) return '';
   const rows = db.InvHistory.filter(r => r.accountId === 'div:ibkr' && r.date).sort((a, b) => b.date.localeCompare(a.date));
-  if (!rows.length) return `<div class="card"><h2>💵 Dividends</h2><p class="hint">No dividends seen yet. Axel reads them from your ${esc(ib.name)} report: add the <strong>Cash Transactions</strong> section to the Flex query once, and every dividend shows up here.</p>
+  if (!rows.length) return settings.divSetupAt
+    ? `<div class="card"><h2>💵 Dividends</h2><p class="hint">✓ Set up on ${fmtDate(settings.divSetupAt)}. Waiting for the first dividend: it shows up here the day after it's paid.</p>
+      <p class="hint"><a href="#" data-act="divhow">See the steps again</a></p></div>`
+    : `<div class="card"><h2>💵 Dividends</h2><p class="hint">No dividends seen yet. Axel reads them from your ${esc(ib.name)} report: add the <strong>Cash Transactions</strong> section to the Flex query once, and every dividend shows up here.</p>
     <div class="btnrow"><button class="btn small ghost" data-act="divhow">How to add it</button></div></div>`;
   const y = today().slice(0, 4), yr = sum(rows.filter(r => r.date.slice(0, 4) === y), r => r.valueILS), l12 = sum(rows.filter(r => daysBetween(r.date, today()) <= 365), r => r.valueILS);
   const by = {}; rows.forEach(r => { const k = r.date + ':' + (String(r.id).split(':')[2] || ''); by[k] = by[k] || { date: r.date, sym: String(r.id).split(':')[2] || '', v: 0 }; by[k].v += r.valueILS; });
@@ -1581,7 +1584,8 @@ function openDivHow() {
       <li>In the field list tick <strong>Currency, Symbol, Description, Date/Time, Settle Date, Amount, Type, Transaction ID</strong> (or <strong>Select All</strong>), then tap the green <strong>Save</strong> at the bottom right.</li>
       <li>Back on the query page, leave the format (XML), the period (Last Business Day) and the date format as they are, and tap <strong>Save Changes</strong>.</li></ol>
     <p class="hint">The daily sync then saves each new dividend here. Dividends paid before today don't come in by themselves.</p>
-    <div class="btnrow"><button class="btn" data-act="ibkrlogin">Open ${esc(ib.name || 'IBKR')} login</button></div>`);
+    <div class="btnrow"><button class="btn ghost" data-act="ibkrlogin">Open ${esc(ib.name || 'IBKR')} login</button></div>
+    <div class="btnrow"><button class="btn" data-act="divdone">✓ Done, I added it</button></div>`);
 }
 // Month by month: each account's change over the month (includes new deposits), so adding an account doesn't count.
 function monthResults() {
@@ -2687,6 +2691,7 @@ const ACTIONS = {
   piemode: d => { state.pieMode = d.k; render(); },
   hideamt: () => { settings.hideAmounts = !settings.hideAmounts; save('axel.settings', settings); render(); },
   divhow: () => openDivHow(),
+  divdone: () => { settings.divSetupAt = today(); save('axel.settings', settings); closeSheet(); render(); toast('✓ Dividends set up · they show up after the next payout'); },
   ibkr: () => openIbkr(),
   delinvacc: d => { const a = db.InvAccounts.find(x => x.id === d.id); if (!a || !confirm(`Delete ${a.name} and its holdings?`)) return;
     closeSheet(); commit([del('InvAccounts', a.id), ...db.Holdings.filter(h => h.accountId === a.id).map(h => del('Holdings', h.id)),
