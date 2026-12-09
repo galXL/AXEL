@@ -194,7 +194,19 @@ code{background:var(--bg);padding:1px 5px;border-radius:6px;font-size:13px;word-
 .mrow .bar{height:8px;position:relative;background:var(--bg)}
 .mrow .bar i{position:absolute;top:0;bottom:0}
 .tl .bar,.mrow .bar{margin-top:0}
-.mrow .bar i.neg{background:var(--bad)}.mrow .bar i.posb{background:var(--in)}
+.mrow .bar i.neg{background:var(--bad)}
+.stat.tap{border:0;text-align:left;width:100%;cursor:pointer}
+.mrow2{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;width:100%;border:0;background:none;padding:7px 6px;border-radius:10px;text-align:left;cursor:pointer}
+.mrow2.on{background:var(--bg)}
+.mrow2 .ml{font-weight:600;font-size:14px}.mrow2 .ml small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.mrow2 .mb{display:flex;flex-direction:column;gap:3px}.mrow2 .mb i{display:block;height:7px;border-radius:4px;min-width:2px}
+.mrow2 .mb i.in{background:var(--in)}.mrow2 .mb i.out{background:var(--muted)}
+.mrow2 .mn{text-align:right;font-variant-numeric:tabular-nums}.mrow2 .mn small{display:block;font-size:11px;color:var(--muted);white-space:nowrap}
+.legend i.lin{border-top:7px solid var(--in);border-radius:3px;width:12px}.legend i.lout{border-top:7px solid var(--muted);border-radius:3px;width:12px}
+.xrow{padding:8px 0;border-bottom:1px solid var(--line)}.xrow:last-child{border:0}
+.xrow .lbl{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.xitems{display:flex;flex-direction:column;gap:2px;margin-top:4px;font-size:12px;color:var(--text)}
+.xitems span[data-act]{cursor:pointer}.mrow .bar i.posb{background:var(--in)}
 .suggest{display:flex;gap:10px;align-items:flex-start;background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
 ol.steps{padding-left:20px;margin:8px 0;font-size:14px}ol.steps li{margin:6px 0}
 </style>
@@ -226,7 +238,7 @@ ol.steps{padding-left:20px;margin:8px 0;font-size:14px}ol.steps li{margin:6px 0}
 /* ============================== Constants ============================== */
 const CORE_TABLES = ['Transactions', 'Vehicles', 'Maintenance', 'Rules', 'Recurring', 'Budgets'];
 const INV_TABLES = ['InvAccounts', 'Holdings', 'InvHistory', 'Fx'];
-const TABLES = [...CORE_TABLES, ...INV_TABLES];
+const TABLES = [...CORE_TABLES, ...INV_TABLES, 'Settings'];   // Settings: choices shared by all your devices
 const NUM_FIELDS = ['amount', 'odometer', 'currentKm', 'everyKm', 'everyMonths', 'lastKm', 'liters', 'day', 'monthly',
   'quantity', 'price', 'value', 'valueILS', 'costBasis', 'remindDays', 'principal', 'rate', 'dayPct', 'feeBal', 'feeDep', 'feesYtd'];
 const EXP = ['Groceries', 'Restaurants & Cafes', 'Housing', 'Bills & Utilities', 'Transport', 'Health', 'Shopping', 'Clothing',
@@ -304,6 +316,29 @@ function normalize(table, r) {
   return o;
 }
 function persist() { save('axel.db', db); save('axel.queue', queue); save('axel.meta', meta); }
+// Choices that should be the same on the phone and the computer live in the Sheet's "Settings" tab (one row per key, JSON).
+const SHARED_KEYS = ['reportsDone', 'moneyCheckedAt', 'divSetupAt', 'cardBillsKept'];
+function setShared(key, value) {
+  if (key === 'cardBillsKept') save('axel.cardbills', cardBillLog); else { settings[key] = value; save('axel.settings', settings); }
+  commit([put('Settings', { id: key, data: JSON.stringify(value) })], { silent: true });
+}
+// After each sync: the Sheet's value wins; a value only this device has (from before) is sent up once.
+function pullShared() {
+  const push = [];
+  SHARED_KEYS.forEach(key => {
+    const row = (db.Settings || []).find(r => r.id === key); let v;
+    if (row && row.data) { try { v = JSON.parse(row.data); } catch (e) { v = undefined; } }
+    if (key === 'cardBillsKept') {
+      const kept = Object.keys(cardBillLog).filter(id => cardBillLog[id] === 'kept');
+      (v || []).forEach(id => { cardBillLog[id] = 'kept'; });
+      if (kept.some(id => !(v || []).includes(id))) push.push(put('Settings', { id: key, data: JSON.stringify([...new Set([...(v || []), ...kept])]) }));
+      save('axel.cardbills', cardBillLog);
+    } else if (v !== undefined) settings[key] = v;
+    else if (settings[key] != null) push.push(put('Settings', { id: key, data: JSON.stringify(settings[key]) }));
+  });
+  save('axel.settings', settings);
+  if (push.length) commit(push, { silent: true });
+}
 function applyLocal(op) {
   const arr = db[op.table];
   const i = arr.findIndex(r => r.id === (op.op === 'delete' ? op.id : op.row.id));
@@ -349,6 +384,7 @@ async function sync(manual) {
     TABLES.forEach(t => { fresh[t] = t in j.data ? (j.data[t] || []).map(r => normalize(t, r)) : db[t]; });
     db = fresh;
     queue.forEach(applyLocal);            // changes made while the request was in flight
+    pullShared();
     meta.lastSync = new Date().toISOString(); meta.lastError = null;
     persist();
     runRecurring();
@@ -494,10 +530,15 @@ function viewHome() {
   const budgets = db.Budgets.map(b => ({ b, used: spent(b.category, state.month) }));
   const recent = [...db.Transactions].sort((a, b) => (b.date + b.updatedAt).localeCompare(a.date + a.updatedAt)).slice(0, 5);
 
+  const mv = tx.filter(isMove), mvIn = sum(mv.filter(t => t.type === 'income'), t => t.amount), mvOut = sum(mv.filter(t => t.type === 'expense'), t => t.amount);
   return `${monthNav()}
-  <div class="card"><h2>Net this month</h2><div class="big ${net < 0 ? 'neg' : ''}">${money(net)}</div>
-    <div class="row2"><div class="stat"><small>Income</small><b class="pos">${money(inc)}</b></div>
-    <div class="stat"><small>Expenses</small><b>${money(exp)}</b></div></div></div>
+  <div class="card"><h2>Net this month <button data-act="monthexplain">What's in it ›</button></h2><div class="big ${net < 0 ? 'neg' : ''}">${money(net)}</div>
+    <div class="row2"><button class="stat tap" data-act="monthexplain" data-k="income"><small>Income ›</small><b class="pos">${money(inc)}</b></button>
+    <button class="stat tap" data-act="monthexplain" data-k="expense"><small>Expenses ›</small><b>${money(exp)}</b></button></div>
+    ${mv.length ? `<div class="note" style="background:var(--warn-soft);margin-top:12px">⚠️ ${[mvIn ? money(mvIn) + ' in' : '', mvOut ? money(mvOut) + ' out' : ''].filter(Boolean).join(' and ')} look like money moving between your accounts and investments, not income or spending.
+      Without ${mv.length > 1 ? 'them' : 'it'}, the net would be <b>${money(net - mvIn + mvOut)}</b>.
+      <div class="btnrow"><button class="btn small" data-act="moves" data-m="${state.month}">Review ${mv.length > 1 ? 'these ' + mv.length : 'it'}</button></div></div>` : ''}</div>
+  ${monthsSummary()}
   ${reportsBanner()}
   ${nInbox ? `<button class="banner" data-act="inbox"><span class="n">${nInbox}</span><span class="grow"><b>New from bank & Amex</b><br><span class="muted">Tap to categorize</span></span>›</button>` : ''}
   ${tokenDueList().map(a => `<button class="banner" data-act="tab" data-tab="invest" style="background:${tokenDays(a) < 0 ? 'var(--bad-soft)' : 'var(--warn-soft)'}"><span class="n" style="background:${tokenDays(a) < 0 ? 'var(--bad)' : '#f59e0b'}">🔑</span><span class="grow"><b>Renew the ${esc(a.name)} token</b><br><span class="muted">It ${tokenWhen(a)}. Tap for the steps.</span></span>›</button>`).join('')}
@@ -517,6 +558,76 @@ function viewHome() {
     <div class="bar"><i style="width:${v / maxCat * 100}%"></i></div></div>`).join('') : '<div class="empty">No expenses this month yet.</div>'}</div>
   <div class="card"><h2>Recent <button data-act="tab" data-tab="money">All</button></h2>
     ${recent.length ? `<ul class="list">${recent.map(txItem).join('')}</ul>` : `<div class="empty"><b>Welcome to Axel</b>Tap + to add your first entry, or connect your Google Sheet in More.</div>`}</div>`;
+}
+
+// Big money that isn't really income or spending: moving money to investments, selling them, getting a loan or deal back.
+const MOVE_RE = /נע.?קניה|נע.?מכירה|ני"?ע\b|interactive|ibkr|טרדו|טראדו|trado|השקע|invest/i;
+function isMove(t) {
+  if (t.type !== 'income' && t.type !== 'expense') return false;
+  const text = (t.merchant || '') + ' ' + (t.note || '') + ' ' + (t.category || '');
+  if (MOVE_RE.test(text) && t.amount >= 1000) return true;                                     // buying or selling securities, deals
+  return t.type === 'income' && t.amount >= 10000 && !/^(Salary|Bonus)$/.test(t.category || '');  // large money in that isn't pay
+}
+const monthTotals = ym => { const tx = txMonth(ym), mv = tx.filter(isMove);
+  return { ym, inc: sum(tx.filter(t => t.type === 'income'), t => t.amount), exp: sum(tx.filter(t => t.type === 'expense'), t => t.amount),
+    mvIn: sum(mv.filter(t => t.type === 'income'), t => t.amount), mvOut: sum(mv.filter(t => t.type === 'expense'), t => t.amount), n: tx.length,
+    sal: tx.some(t => t.type === 'income' && t.category === 'Salary') }; };
+// Last 6 months: income and spending side by side, the net, and the averages. Tap a month to open it.
+function monthsSummary() {
+  const last = state.month > today().slice(0, 7) ? state.month : today().slice(0, 7);
+  const ms = [...Array(6)].map((_, i) => monthTotals(addMonths(last, -i))).filter(m => m.n);
+  if (ms.length < 2) return '';
+  const max = Math.max(...ms.map(m => Math.max(m.inc, m.exp))) || 1;
+  // Averages use finished months that have a salary in them (earlier months may be missing the bank file).
+  const full = ms.filter(m => m.ym < today().slice(0, 7) && m.sal), avg = f => full.length ? sum(full, f) / full.length : null;
+  const ai = avg(m => m.inc - m.mvIn), ae = avg(m => m.exp - m.mvOut);
+  return `<div class="card"><h2>Month by month</h2>${ms.map(m => { const net = m.inc - m.exp;
+    return `<button class="mrow2${m.ym === state.month ? ' on' : ''}" data-act="pickmonth" data-m="${m.ym}"><span class="ml">${parseISO(m.ym + '-01').toLocaleDateString('en-GB', { month: 'short' })}${m.mvIn || m.mvOut ? ' ⚠️' : ''}${m.ym === today().slice(0, 7) ? '<small>so far</small>' : ''}</span>
+      <span class="mb"><i class="in" style="width:${m.inc / max * 100}%"></i><i class="out" style="width:${m.exp / max * 100}%"></i></span>
+      <span class="mn"><b class="${net < 0 ? 'neg' : 'pos'}">${net >= 0 ? '+' : ''}${money(net)}</b><small>${money(m.inc)} in · ${money(m.exp)} out</small></span></button>`; }).join('')}
+    <div class="legend"><span><i class="lin"></i>Income</span><span><i class="lout"></i>Expenses</span></div>
+    ${ai != null ? `<p class="hint">Average month (${full.length} month${full.length > 1 ? 's' : ''} with a salary, without the ⚠️ big money moves): income ${money(ai)} · spending ${money(ae)} · <b>${ai - ae >= 0 ? 'saved' : 'short'} ${money(Math.abs(ai - ae))}</b></p>` : ''}</div>`;
+}
+// "What's in it": the month's income and expenses by category, with the biggest items, and what isn't counted.
+function openMonthExplain(focus) {
+  const ym = state.month, tx = txMonth(ym), inc = tx.filter(t => t.type === 'income'), exp = tx.filter(t => t.type === 'expense');
+  const tr = tx.filter(t => t.type === 'transfer'), bills = tr.filter(t => t.category === 'Card bill');
+  const group = (list, keyOf) => { const g = {}; list.forEach(t => { const k = keyOf(t); (g[k] = g[k] || { k, v: 0, items: [] }).v += t.amount; g[k].items.push(t); }); return Object.values(g).sort((a, b) => b.v - a.v); };
+  const catOf = t => t.vehicleId ? 'Car · ' + ((vehicleById(t.vehicleId) || {}).name || 'vehicle') : (t.category || 'Not categorized yet');
+  const sec = (title, list, total, cls) => `<div class="card" style="margin:12px 0" id="mx-${cls}"><h2>${title} <span class="${cls === 'income' ? 'pos' : ''}" style="text-transform:none;font-size:15px">${money(total)}</span></h2>
+    ${list.length ? group(list, catOf).map(g => `<div class="xrow"><div class="lbl"><span>${esc(EMOJI[g.k] || (g.k.startsWith('Car') ? '🚙' : '•'))} ${esc(g.k)} <span class="muted">· ${g.items.length}</span></span><b>${money(g.v)}</b></div>
+      <div class="xitems">${g.items.sort((a, b) => b.amount - a.amount).slice(0, 3).map(t => `<span data-act="edit" data-id="${esc(t.id)}">${isMove(t) ? '⚠️ ' : ''}<bdi>${esc(t.merchant || t.note || t.category || '')}</bdi> <b>${money2(t.amount)}</b> <span class="muted">${fmtDate(t.date).slice(0, 5)}</span></span>`).join('')}${g.items.length > 3 ? `<span class="muted">+ ${g.items.length - 3} more</span>` : ''}</div></div>`).join('') : '<p class="hint">None.</p>'}</div>`;
+  const ti = sum(inc, t => t.amount), te = sum(exp, t => t.amount), mv = tx.filter(isMove);
+  openSheet(`${head(esc(monthLabel(ym)))}
+    <div class="row2" style="margin-top:0"><div class="stat"><small>Income</small><b class="pos">${money(ti)}</b></div><div class="stat"><small>Expenses</small><b>${money(te)}</b></div></div>
+    <p class="hint" style="margin-top:8px">Net = ${money(ti)} − ${money(te)} = <b>${money(ti - te)}</b></p>
+    ${mv.length ? `<div class="note" style="background:var(--warn-soft)">⚠️ ${mv.length} big item${mv.length > 1 ? 's' : ''} look${mv.length > 1 ? '' : 's'} like money moving, not income or spending. Without ${mv.length > 1 ? 'them' : 'it'} the net is <b>${money(ti - te - sum(mv.filter(t => t.type === 'income'), t => t.amount) + sum(mv.filter(t => t.type === 'expense'), t => t.amount))}</b>.
+      <div class="btnrow"><button class="btn small" data-act="moves" data-m="${ym}">Review</button></div></div>` : ''}
+    ${sec('Income', inc, ti, 'income')}${sec('Expenses', exp, te, 'expense')}
+    ${tr.length ? `<p class="hint">Not counted: ${bills.length ? `card bills ${money(sum(bills, t => t.amount))} (the purchases themselves are already in Expenses)` : ''}${bills.length && tr.length > bills.length ? ' · ' : ''}${tr.length > bills.length ? `transfers ${money(sum(tr.filter(t => t.category !== 'Card bill'), t => t.amount))}` : ''}.</p>` : ''}
+    <p class="hint">Tap an item to change its category.</p>`);
+  if (focus) setTimeout(() => { const el = $('#mx-' + focus); if (el) el.scrollIntoView({ block: 'start' }); }, 50);
+}
+// Review the big money moves and mark them as transfers (not income, not spending). Your matching rules follow, so the next ones do too.
+function openMoves(ym) {
+  const list = db.Transactions.filter(t => isMove(t) && (!ym || t.date.startsWith(ym))).sort((a, b) => a.date.localeCompare(b.date));
+  const all = db.Transactions.filter(isMove);
+  openSheet(`${head('Big money moves')}
+    <p class="hint">These are large amounts that usually aren't income or spending: buying or selling securities (נע-קניה / נע-מכירה), money you moved in from another account, or a deal paid back. Marked as <b>Transfer</b>, they stop counting in the monthly income and expenses. Your investments page still shows the money.</p>
+    ${list.length ? `<ul class="list">${list.map(t => `<li class="item" style="cursor:default"><label class="check" style="margin:0;flex:1;min-width:0"><input type="checkbox" data-move="${esc(t.id)}" checked>
+      <span class="grow" style="min-width:0"><span class="t1" style="display:block">${esc(t.merchant || t.note || '')}</span><span class="t2" style="display:block">${fmtDate(t.date)} · ${esc(t.category || '')} · ${esc(t.account || '')}</span></span></label>
+      <div class="amt ${t.type === 'income' ? 'pos' : ''}">${t.type === 'income' ? '+' : '−'}${money(t.amount)}</div></li>`).join('')}</ul>
+    <div class="btnrow"><button class="btn" data-act="movesave">Mark the ticked ones as transfers</button></div>` : '<p class="hint">Nothing left to review here.</p>'}
+    ${ym && all.length > list.length ? `<p class="hint" style="text-align:center"><a href="#" data-act="moves" data-m="">Show all months (${all.length})</a></p>` : ''}`);
+}
+function saveMoves() {
+  const ids = [...document.querySelectorAll('[data-move]')].filter(x => x.checked).map(x => x.dataset.move);
+  const rows = db.Transactions.filter(t => ids.includes(t.id)); if (!rows.length) return toast('Nothing ticked');
+  const ops = rows.map(t => put('Transactions', { ...t, type: 'transfer', category: 'Transfer', vehicleId: null, vehicle: null }));
+  const keys = new Set(rows.map(t => merchantKey(t.merchant)).filter(Boolean));
+  db.Rules.filter(r => keys.has(r.id) && r.type !== 'transfer').forEach(r => ops.push(put('Rules', { ...r, type: 'transfer', category: 'Transfer', vehicleId: null })));
+  closeSheet(); commit(ops);
+  toast(`✓ ${rows.length} marked as transfer${rows.length > 1 ? 's' : ''} · monthly totals updated`);
 }
 
 function filteredTx() {
@@ -736,7 +847,7 @@ function saveTx() {
   }
   if (!isBank(d) && row.account) { settings.lastAccount = row.account; save('axel.settings', settings); }
   if (autoLog[d.id]) { autoLog[d.id].reviewed = true; save('axel.auto', autoLog); }
-  if (cardBillLog[d.id] === 'auto' && row.type !== 'transfer') { cardBillLog[d.id] = 'kept'; save('axel.cardbills', cardBillLog); }
+  if (cardBillLog[d.id] === 'auto' && row.type !== 'transfer') { cardBillLog[d.id] = 'kept'; setShared('cardBillsKept', Object.keys(cardBillLog).filter(id => cardBillLog[id] === 'kept')); }
   const fromInbox = d._inbox, fromReview = d._review;
   closeSheet(); commit(ops);
   if (fromReview) { nextReview(); return; }
@@ -1232,12 +1343,19 @@ function applySuggestion(t, r) {
   const row = { ...t };
   if (r.kind === 'car') {
     if (!db.Vehicles.length) { row.type = 'expense'; row.category = 'Transport'; row.vehicleId = null; row.vehicle = null; return row; }
-    const v = (r.vehicleId && vehicleById(r.vehicleId)) || (db.Vehicles.length === 1 ? db.Vehicles[0] : null);
-    if (!v) return null;                       // several cars and no history: ask instead
+    const v = (r.vehicleId && vehicleById(r.vehicleId)) || (db.Vehicles.length === 1 ? db.Vehicles[0] : usualVehicle(r.category));
+    if (!v) return null;                       // several vehicles and nothing to go by: ask instead
     row.type = 'expense'; row.vehicleId = v.id; row.vehicle = v.name;
   } else { row.type = r.kind; row.vehicleId = null; row.vehicle = null; }
   row.category = r.category;
   return row;
+}
+// Several vehicles: the one you usually use for this kind of car cost (e.g. Fuel), else the one with the most car costs.
+// The pick shows up in More → Automatic categories, where you can change it.
+function usualVehicle(category) {
+  const car = db.Transactions.filter(t => t.vehicleId && vehicleById(t.vehicleId) && daysBetween(t.date, today()) <= 400);
+  const top = list => { const c = {}; list.forEach(t => { c[t.vehicleId] = (c[t.vehicleId] || 0) + 1; }); const best = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return best ? vehicleById(best[0]) : null; };
+  return top(car.filter(t => t.category === category)) || top(car) || null;
 }
 // Categorizes confident inbox items by itself. Returns how many it did.
 function autoCategorize(quiet) {
@@ -2680,20 +2798,24 @@ const ACTIONS = {
   moneycheck: () => openMoneyCheck(),
   reports: () => openReports(),
   reporthow: d => openReportHow(d.k),
-  reportdone: d => { settings.reportsDone = { ...(settings.reportsDone || {}), [d.k]: monthStart().slice(0, 7) }; save('axel.settings', settings); openReports(); render(); toast('✓ Marked done for this month'); },
+  reportdone: d => { setShared('reportsDone', { ...(settings.reportsDone || {}), [d.k]: monthStart().slice(0, 7) }); openReports(); render(); toast('✓ Marked done for this month'); },
   openurl: d => window.open(d.u, '_blank', 'noopener'),
   balentry: d => openBalanceEntry(d.id),
   pdfsave: () => savePdfReports(),
   pdfunlock: async d => { const it = pdfImport && pdfImport.items[+d.i]; if (!it) return; it.password = ($('#pdfPw' + d.i) || {}).value || ''; it.rep = null; await readPdfItems(); renderPdfImport(); },
   ibkrlogin: () => window.open(IBKR_LOGIN, '_blank', 'noopener'),
   moneycheckopen: d => { const c = MONEY_CHECK.find(x => x.key === d.k); if (c) window.open(c.url, '_blank', 'noopener'); },
-  moneychecked: () => { settings.moneyCheckedAt = today(); save('axel.settings', settings); closeSheet(); render(); toast('✓ Checked · Axel will remind you in a year'); },
+  moneychecked: () => { setShared('moneyCheckedAt', today()); closeSheet(); render(); toast('✓ Checked · Axel will remind you in a year'); },
   invclosed: () => openClosedAccounts(),
   invrange: d => { if (d.c === 'acc') { state.accRange = d.r; if (sheetRefresh) sheetRefresh(); } else { state.invRange = d.r; render(); } },
   piemode: d => { state.pieMode = d.k; render(); },
   hideamt: () => { settings.hideAmounts = !settings.hideAmounts; save('axel.settings', settings); render(); },
   divhow: () => openDivHow(),
-  divdone: () => { settings.divSetupAt = today(); save('axel.settings', settings); closeSheet(); render(); toast('✓ Dividends set up · they show up after the next payout'); },
+  monthexplain: d => openMonthExplain(d.k),
+  moves: d => openMoves(d.m),
+  movesave: () => saveMoves(),
+  pickmonth: d => { state.month = d.m; render(); },
+  divdone: () => { setShared('divSetupAt', today()); closeSheet(); render(); toast('✓ Dividends set up · they show up after the next payout'); },
   ibkr: () => openIbkr(),
   delinvacc: d => { const a = db.InvAccounts.find(x => x.id === d.id); if (!a || !confirm(`Delete ${a.name} and its holdings?`)) return;
     closeSheet(); commit([del('InvAccounts', a.id), ...db.Holdings.filter(h => h.accountId === a.id).map(h => del('Holdings', h.id)),
@@ -2751,6 +2873,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', () => sync(false));
 
 /* ============================== Start ============================== */
+pullShared();
 runRecurring();
 autoCategorize();
 markCardBills(true);

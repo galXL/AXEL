@@ -1,5 +1,5 @@
 // Axel service worker: makes the app open offline. Bump VERSION when you change any file.
-const VERSION = 'axel-v22';
+const VERSION = 'axel-v23';
 const SHELL = ['./', './index.html', './categorizer.js', './carplans.js', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './apple-touch-icon.png', './icon.svg'];
 
