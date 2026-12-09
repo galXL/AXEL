@@ -1515,7 +1515,7 @@ const FUND_SITES = [
     login: 'harel-group.co.il → אזור אישי → ID number + mobile, code by SMS',
     pdf: 'Open the fund (קרן הפנסיה שלי / קרן ההשתלמות שלי) and download or print its <strong>מידע אישי</strong> page as PDF.' },
   { re: /מנורה|menora/i, name: 'Menora Mivtachim', url: 'https://www.menoramivt.co.il/', login: 'menoramivt.co.il → אזור אישי → ID number + mobile, code by SMS',
-    pdf: 'Open the fund and download its latest report (דוח רבעוני / דוח שנתי) as PDF.' },
+    pdf: 'In the personal area, download the <strong>אישור יתרות</strong> (balance confirmation) for the fund as PDF. The quarterly or annual report (דוח רבעוני / שנתי) works too.' },
   { re: /אנליסט|analyst/i, name: 'Analyst', url: 'https://amitim.analyst.co.il/', login: 'amitim.analyst.co.il → אזור אישי',
     pdf: 'Open the fund details page and print it: <strong>Ctrl+P → Save as PDF</strong> (on iPhone: Share → Print → pinch out → Share → Save to Files).' }];
 const fundSite = a => FUND_SITES.find(f => f.re.test((a.provider || '') + ' ' + a.name + ' ' + (a.note || ''))) || null;
@@ -1654,11 +1654,19 @@ async function pdfLines(file, password) {
     const tc = await (await doc.getPage(n)).getTextContent();
     const rows = [];
     tc.items.filter(i => i.str && i.str.trim()).forEach(i => {
-      const y = i.transform[5], x = i.transform[4];
+      const y = i.transform[5], x = i.transform[4], fs = Math.hypot(i.transform[0], i.transform[1]) || i.height || 8;
       let r = rows.find(r => Math.abs(r.y - y) <= 3); if (!r) rows.push(r = { y, items: [] });
-      r.items.push({ x, s: i.str.trim() });
+      r.items.push({ x, w: i.width || 0, fs, s: i.str.trim() });
     });
-    rows.sort((a, b) => b.y - a.y).forEach(r => lines.push(r.items.sort((a, b) => b.x - a.x).map(i => i.s).join(' ')));
+    // Right to left; pieces that touch (some PDFs store one letter per piece) are joined without a space.
+    rows.sort((a, b) => b.y - a.y).forEach(r => {
+      const it = r.items.sort((a, b) => b.x - a.x);
+      lines.push(it.reduce((out, cur, k) => {
+        if (!k) return cur.s;
+        const prev = it[k - 1], gap = prev.x - (cur.x + cur.w);
+        return out + (gap > Math.max(1.2, Math.min(prev.fs, cur.fs) * 0.18) ? ' ' : '') + cur.s;
+      }, ''));
+    });
   }
   return lines;
 }
@@ -1680,13 +1688,14 @@ function parseFundReport(lines, fileName = '') {
   r.provider = /הראל|harel/i.test(all) ? 'Harel' : /מנורה|menora/i.test(all) ? 'Menora' : /אנליסט|analyst/i.test(all) ? 'Analyst' : /מגדל/.test(all) ? 'Migdal'
     : /כלל/.test(all) ? 'Clal' : /הפניקס/.test(all) ? 'Phoenix' : /אלטשולר/.test(all) ? 'Altshuler' : /מיטב/.test(all) ? 'Meitav' : /מור\b/.test(all) ? 'More' : /ילין/.test(all) ? 'Yelin Lapidot' : '';
   r.type = /השתלמות/.test(all) ? 'hishtalmut' : /גמל להשקעה/.test(all) ? 'gemel-invest' : /קרן הפנסיה|קרן פנסיה|תכנית פנסיה/.test(all) ? 'pension' : /קופת גמל|קופת הגמל|גמל/.test(all) ? 'gemel' : '';
-  const d = all.match(/נכו(?:ן|נים) לתאריך[:\s]*(\d{1,2})[./](\d{1,2})[./](\d{4})/) || all.match(/נכו(?:ן|נים) ל[- ]?(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+  const d = all.match(/נכו(?:ן|נים|נה) לתאריך[:\s]*(\d{1,2})[./](\d{1,2})[./](\d{4})/) || all.match(/נכונות (?:ה)?נתונים[:\s]*(\d{1,2})[./](\d{1,2})[./](\d{4})/)
+    || all.match(/נכו(?:ן|נים|נה) ל[- ]?(\d{1,2})[./](\d{1,2})[./](\d{4})/) || all.match(/(?:ליום|נכון ליום)[:\s]*(\d{1,2})[./](\d{1,2})[./](\d{4})/);
   if (d) r.asOf = dmyIso(d[1], d[2], d[3]);
   // Balance: the largest amount on a balance line (or the line right under a balance header). Sub-totals are smaller.
   const cand = [];
   lines.forEach((l, i) => {
     if (/תחילת|תחזית|פנסיה צפויה|שכר|הפקדה|הפקד|דמי|תשואה/.test(l)) return;
-    if (/סה"כ צבירה|סה״כ צבירה|יתרה צבורה|ערכי פדיון|צבירת הכספים|צבירה|יתרה במסלול|יתרת הכספים/.test(l)) {
+    if (/סה"כ צבירה|סה״כ צבירה|יתרה צבורה|ערכי פדיון|צבירת הכספים|צבירה|יתרה במסלול|יתרת הכספים|סה"כ בש"ח|סה״כ בש״ח|סה"כ יתרה|סה״כ יתרה/.test(l)) {
       const own = l.match(MONEY_RE); if (own) own.forEach(v => cand.push(toNum(v)));
       else [lines[i - 1], lines[i + 1]].filter(Boolean).forEach(n => { if (pureNums(n) || n === lines[i + 1]) (n.match(MONEY_RE) || []).forEach(v => cand.push(toNum(v))); });
     }
